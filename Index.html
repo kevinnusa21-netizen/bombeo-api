@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Control de Bombeo 24H | Alertas Clave</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="./styles.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
+    <script defer src="./js/config.js"></script>
+    <script defer src="./js/storage.js"></script>
+    <script defer src="./js/alerts.js"></script>
+    <script defer src="./js/exporters.js"></script>
+    <script defer src="./js/bot.js"></script>
+    <script defer src="./js/app.js"></script>
+</head>
+<body>
+    <div class="ambient-orb orb-1"></div>
+    <div class="ambient-orb orb-2"></div>
+
+    <div id="alertBanner" class="alert-banner" role="alert">
+        <div>
+            <div id="alertBannerTitle" class="alert-banner-title">🚨 CONTROL CLAVE ALCANZADO</div>
+            <div id="alertBannerDesc" class="alert-banner-desc">Anota nivel/caudal o toca Listo.</div>
+        </div>
+        <div class="alert-quick-row">
+            <input type="text" id="bannerReadingInput" class="alert-quick-input" placeholder="Nivel o caudal (opcional)" maxlength="40">
+            <button class="alert-save-btn" onclick="saveBannerReading()">Listo</button>
+            <button class="alert-dismiss-btn" onclick="stopAlert()">Silenciar</button>
+        </div>
+    </div>
+
+    <header class="mobile-topbar">
+        <div class="topbar-left">
+            <button class="hamburger-btn" onclick="toggleDrawer()" aria-label="Abrir pruebas guardadas">
+                <span></span><span></span><span></span>
+            </button>
+            <div>
+                <div class="topbar-title">Pruebas de Bombeo</div>
+                <div id="topbarSavedCount" class="topbar-sub">0 pruebas guardadas aquí</div>
+            </div>
+        </div>
+        <div class="topbar-actions">
+            <button id="toggleModeBtn" class="icon-btn" onclick="toggleDarkMode()" title="Cambiar modo">☀️</button>
+        </div>
+    </header>
+
+    <div id="drawerBackdrop" class="drawer-backdrop" onclick="toggleDrawer()"></div>
+    <aside id="drawerPanel" class="drawer-panel" aria-label="Historial de pruebas">
+        <div class="drawer-header">
+            <div>
+                <h3>Pruebas Guardadas</h3>
+                <p class="table-subtitle">Guardadas en esta página</p>
+            </div>
+            <button class="icon-btn" onclick="toggleDrawer()" aria-label="Cerrar menú">✕</button>
+        </div>
+        <div id="savedTestsList" class="saved-list"></div>
+    </aside>
+
+    <main class="app-layout">
+        <section class="glass-card control-panel">
+            <div class="status-row">
+                <div id="statusBadge" class="badge-status">
+                    <span class="status-dot"></span>
+                    <span id="statusText">En espera</span>
+                </div>
+                <div id="nextMilestonePill" class="next-milestone-pill">Próximo clave: 10 min</div>
+            </div>
+
+            <div class="fields-group">
+                <input type="text" id="wellNameInput" class="test-name-input" placeholder="Nombre del pozo (obligatorio)" maxlength="80" oninput="onMetaInputChange()">
+                <input type="text" id="locationInput" class="test-name-input" placeholder="Ciudad o departamento / dirección (obligatorio)" maxlength="80" oninput="onMetaInputChange()">
+            </div>
+
+            <div class="timer-display-box">
+                <div id="timer">00:00:00</div>
+                <div id="cronometerStartTime">Listo para iniciar ciclo de 24h</div>
+            </div>
+
+            <div class="progress-wrapper">
+                <div class="progress-meta">
+                    <span>Progreso 24h</span>
+                    <span id="progressPercent">0%</span>
+                </div>
+                <div class="progress-track">
+                    <div id="progressFill" class="progress-fill"></div>
+                </div>
+            </div>
+
+            <div class="quick-log-box">
+                <div id="quickLogLabel" class="quick-log-title">✏️ Lectura rápida · Control 10 min</div>
+                <div class="quick-log-row">
+                    <input type="text" id="quickReadingInput" class="quick-log-input" placeholder="Nivel o caudal (ej. 12.4 m / 15 L/s)" maxlength="40">
+                    <button type="button" class="mini-btn load" onclick="saveQuickMilestoneReading(false)">Listo</button>
+                </div>
+            </div>
+
+            <div class="controls-grid">
+                <button id="startBtn" class="btn btn-primary" onclick="startTimer()">▶ Iniciar Bombeo</button>
+                <button class="btn btn-jump" onclick="scrollToNextMilestone()">🎯 Ir al próximo control clave</button>
+                <button class="btn btn-save" onclick="saveCurrentTest(false)">💾 Guardar Prueba Aquí</button>
+                <button class="btn btn-excel" onclick="exportToExcel()">📊 Guardar Excel</button>
+                <button class="btn btn-pdf" onclick="exportToPDF()">📄 Guardar PDF</button>
+                <button id="resetBtn" class="btn btn-secondary" onclick="handleResetClick()">↺ Reiniciar</button>
+                <button id="accelerateBtn" class="btn btn-secondary btn-accel" onclick="accelerateTime()">⚡ Acelerar</button>
+
+                <div class="tech-drawer-wrap">
+                    <button type="button" class="tech-toggle-btn" onclick="toggleTechDrawer()">
+                        <span>⚙️ Opciones técnicas</span>
+                        <span id="techToggleArrow">▾</span>
+                    </button>
+                    <div id="techBody" class="tech-body">
+                        <input type="url" id="apiBaseInput" class="test-name-input" placeholder="URL API Neon (ej. http://127.0.0.1:8000)" onchange="setApiBase(this.value)">
+                        <button type="button" class="btn btn-test-alert" onclick="triggerCriticalAlert(0, true)">🔔 Probar Sonido / Vibración</button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="infoMessage"></div>
+        </section>
+
+        <section class="glass-card">
+            <div class="table-header-bar">
+                <div>
+                    <h2 class="table-title">Tabla de Bombeo</h2>
+                    <p id="activeTestLabel" class="table-subtitle">Secuencia hasta 1,440 min (24 horas)</p>
+                </div>
+            </div>
+            <div class="table-scroll">
+                <table id="minuteTable">
+                    <thead>
+                        <tr><th>Hora</th><th>Tiempo (min)</th><th>Control / Lectura</th></tr>
+                    </thead>
+                    <tbody id="minuteTableBody"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <div id="botSpeech" class="bot-speech" role="status" aria-live="polite"></div>
+    <button id="telemetryBot" type="button" class="telemetry-bot" onclick="onBotClick()" aria-label="Asistente de telemetría">
+        <span class="bot-antenna"></span>
+        <span class="bot-visor">
+            <span class="bot-scan-line"></span>
+            <span class="bot-eye"></span>
+            <span class="bot-eye"></span>
+        </span>
+    </button>
+</body>
+</html>
