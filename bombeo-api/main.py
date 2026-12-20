@@ -25,7 +25,7 @@ app.add_middleware(
 
 
 class ReadingIn(BaseModel):
-    minute_mark: int = Field(..., ge=0, le=1440)
+    minute_mark: int = Field(..., ge=0, le=1800)
     reading_text: str = Field(..., min_length=1)
 
 
@@ -36,6 +36,8 @@ class TestCreateIn(BaseModel):
     elapsed_seconds: int = Field(0, ge=0)
     auto_finished: bool = False
     readings: list[ReadingIn] = Field(default_factory=list)
+    meta: dict[str, Any] = Field(default_factory=dict)
+    tableRows: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class SessionUpsertIn(BaseModel):
@@ -59,7 +61,16 @@ def list_tests(limit: int = 50):
     with get_conn() as conn:
         tests = conn.execute(
             """
-            SELECT id, well_name, location, started_at, elapsed_seconds, auto_finished, created_at
+            SELECT
+                id,
+                well_name,
+                location,
+                started_at,
+                elapsed_seconds,
+                auto_finished,
+                created_at,
+                meta_json AS meta,
+                table_rows_json AS "tableRows"
             FROM pumping_tests
             ORDER BY created_at DESC
             LIMIT %s
@@ -74,9 +85,26 @@ def create_test(body: TestCreateIn):
     with get_conn() as conn:
         row = conn.execute(
             """
-            INSERT INTO pumping_tests (well_name, location, started_at, elapsed_seconds, auto_finished)
-            VALUES (%s, %s, %s, %s, %s)
-            RETURNING id, well_name, location, started_at, elapsed_seconds, auto_finished, created_at
+            INSERT INTO pumping_tests (
+                well_name,
+                location,
+                started_at,
+                elapsed_seconds,
+                auto_finished,
+                meta_json,
+                table_rows_json
+            )
+            VALUES (%s, %s, %s, %s, %s, %s::jsonb, %s::jsonb)
+            RETURNING
+                id,
+                well_name,
+                location,
+                started_at,
+                elapsed_seconds,
+                auto_finished,
+                created_at,
+                meta_json AS meta,
+                table_rows_json AS "tableRows"
             """,
             (
                 body.well_name.strip(),
@@ -84,6 +112,8 @@ def create_test(body: TestCreateIn):
                 body.started_at,
                 body.elapsed_seconds,
                 body.auto_finished,
+                Jsonb(body.meta),
+                Jsonb(body.tableRows),
             ),
         ).fetchone()
 
