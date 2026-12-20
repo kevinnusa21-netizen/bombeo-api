@@ -8,7 +8,11 @@ function getDeviceKey() {
 }
 
 function getApiBase() {
-    return (localStorage.getItem(API_BASE_KEY) || 'http://127.0.0.1:8000').replace(/\/+$/, '');
+    const saved = (localStorage.getItem(API_BASE_KEY) || '').trim().replace(/\/+$/, '');
+    if (!saved || /^https?:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/i.test(saved)) {
+        return 'https://bombeo-api.onrender.com';
+    }
+    return saved;
 }
 
 function setApiBase(url) {
