@@ -3,11 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Control de Bombeo 24H | Alertas Clave</title>
+    <title>Control de Bombeo ENACAL | Alertas Clave</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="./styles.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" onerror="var s=document.createElement('script');s.src='./js/vendor/exceljs.min.js';document.head.appendChild(s);"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
     <script defer src="https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js"></script>
@@ -17,6 +18,178 @@
     <script defer src="./js/exporters.js"></script>
     <script defer src="./js/bot.js"></script>
     <script defer src="./js/app.js"></script>
+    <style>
+        .enacal-sheet-header {
+            display: grid;
+            grid-template-columns: minmax(150px, 22%) 1fr minmax(170px, 24%);
+            align-items: stretch;
+            gap: 14px;
+            padding: 14px 16px;
+            border: 1px solid rgba(148, 163, 184, 0.45);
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.98);
+            color: #0f172a;
+            margin-bottom: 14px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .enacal-logo-box {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-height: 86px;
+            width: 100%;
+            overflow: hidden;
+        }
+        .enacal-logo-box svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .enacal-title-center {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            text-align: center;
+            line-height: 1.25;
+            font-family: "Times New Roman", Georgia, serif;
+            padding: 0 6px;
+        }
+        .enacal-title-center .org { font-size: clamp(12px, 1.2vw, 15px); font-weight: 700; }
+        .enacal-title-center .sub { font-size: clamp(11px, 1.1vw, 14px); font-weight: 700; }
+        .enacal-title-center .doc { font-size: clamp(10.5px, 1vw, 13px); font-weight: 700; }
+        .enacal-title-center .exp { font-size: clamp(10.5px, 1vw, 13px); font-weight: 700; margin-top: 3px; }
+
+        .enacal-meta-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 14px 22px;
+            padding: 14px 16px;
+            border: 1px solid rgba(148, 163, 184, 0.45);
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.96);
+            color: #0f172a;
+            margin-bottom: 14px;
+            font-size: 11px;
+            width: 100%;
+            box-sizing: border-box;
+            overflow: hidden;
+        }
+        .enacal-meta-col {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 7px;
+            min-width: 0;
+        }
+        .enacal-meta-row {
+            display: grid;
+            grid-template-columns: minmax(105px, 44%) minmax(0, 1fr);
+            align-items: end;
+            gap: 8px;
+            min-width: 0;
+        }
+        .enacal-meta-row label {
+            font-weight: 700;
+            text-transform: uppercase;
+            font-size: 10px;
+            line-height: 1.2;
+            color: #1e293b;
+        }
+        .enacal-meta-row input {
+            width: 100%;
+            min-width: 0;
+            box-sizing: border-box;
+            border: none;
+            border-bottom: 1.5px solid #475569;
+            background: transparent;
+            color: #0f172a;
+            font-size: 11.5px;
+            padding: 2px 4px;
+            outline: none;
+        }
+        .enacal-meta-row input:focus {
+            border-bottom-color: #0284c7;
+        }
+
+        .enacal-table { width: 100%; border-collapse: collapse; min-width: 1180px; }
+        .enacal-table th, .enacal-table td { border: 1px solid rgba(148, 163, 184, 0.45); padding: 6px 8px; text-align: center; font-size: 12px; white-space: nowrap; }
+        .enacal-table thead tr:first-child th { background: rgba(30, 58, 138, 0.45); font-weight: 700; letter-spacing: 0.04em; }
+        .enacal-table thead tr:nth-child(2) th { background: rgba(15, 23, 42, 0.85); font-weight: 600; }
+        .enacal-table .mono-col { font-family: 'JetBrains Mono', monospace; font-weight: 600; }
+        .enacal-table .locked-col { background: rgba(59, 130, 246, 0.12); color: #93c5fd; cursor: not-allowed; }
+        .enacal-table .editable-col { cursor: text; }
+        .enacal-table .editable-col:focus { outline: 2px solid #38bdf8; outline-offset: -2px; background: rgba(56, 189, 248, 0.12); }
+        .enacal-table tr.row-next td { background: rgba(245, 158, 11, 0.14); }
+        .enacal-table tr.row-done td:nth-child(4),
+        .enacal-table tr.row-done td:nth-child(5) { background: rgba(16, 185, 129, 0.14); font-weight: 600; }
+
+        .btn-stop {
+            background: rgba(239, 68, 68, 0.18);
+            border: 1px solid rgba(239, 68, 68, 0.55);
+            color: #fecaca;
+        }
+        .btn-stop:hover {
+            background: rgba(239, 68, 68, 0.32);
+        }
+        .btn-new-test {
+            background: linear-gradient(135deg, #0284c7, #059669);
+            color: #ffffff;
+            font-weight: 700;
+        }
+        .enacal-modal-backdrop {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(2, 6, 23, 0.76);
+            backdrop-filter: blur(4px);
+            z-index: 9999;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+        .enacal-modal-card {
+            width: 100%;
+            max-width: 460px;
+            padding: 20px;
+            border-radius: 14px;
+            background: #0f172a;
+            border: 1px solid rgba(148, 163, 184, 0.35);
+            color: #f8fafc;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+        }
+        .enacal-modal-field {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            margin-bottom: 12px;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .enacal-modal-field input {
+            width: 100%;
+            box-sizing: border-box;
+            padding: 9px 11px;
+            border-radius: 8px;
+            border: 1px solid rgba(148, 163, 184, 0.4);
+            background: rgba(15, 23, 42, 0.9);
+            color: #f8fafc;
+            font-size: 13px;
+            outline: none;
+        }
+        .enacal-modal-field input:focus {
+            border-color: #38bdf8;
+        }
+
+        @media (max-width: 1180px) {
+            .enacal-meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        @media (max-width: 820px) {
+            .enacal-sheet-header { grid-template-columns: 1fr; }
+            .enacal-meta-grid { grid-template-columns: 1fr; }
+            .enacal-meta-row { grid-template-columns: minmax(115px, 42%) minmax(0, 1fr); }
+        }
+    </style>
 </head>
 <body>
     <div class="ambient-orb orb-1"></div>
@@ -28,7 +201,7 @@
             <div id="alertBannerDesc" class="alert-banner-desc">Anota nivel/caudal o toca Listo.</div>
         </div>
         <div class="alert-quick-row">
-            <input type="text" id="bannerReadingInput" class="alert-quick-input" placeholder="Nivel o caudal (opcional)" maxlength="40">
+            <input type="text" id="bannerReadingInput" class="alert-quick-input" placeholder="Descenso / Caudal / Obs." maxlength="40">
             <button class="alert-save-btn" onclick="saveBannerReading()">Listo</button>
             <button class="alert-dismiss-btn" onclick="stopAlert()">Silenciar</button>
         </div>
@@ -40,7 +213,7 @@
                 <span></span><span></span><span></span>
             </button>
             <div>
-                <div class="topbar-title">Pruebas de Bombeo</div>
+                <div class="topbar-title">Registro de Prueba de Bombeo · ENACAL</div>
                 <div id="topbarSavedCount" class="topbar-sub">0 pruebas guardadas aquí</div>
             </div>
         </div>
@@ -54,7 +227,7 @@
         <div class="drawer-header">
             <div>
                 <h3>Pruebas Guardadas</h3>
-                <p class="table-subtitle">Guardadas en esta página</p>
+                <p class="table-subtitle">Sincronizadas con Neon</p>
             </div>
             <button class="icon-btn" onclick="toggleDrawer()" aria-label="Cerrar menú">✕</button>
         </div>
@@ -69,77 +242,179 @@
                     <span id="statusText">En espera</span>
                 </div>
                 <div id="nextMilestonePill" class="next-milestone-pill">Próximo clave: 10 min</div>
+                <button id="togglePanelBtn" type="button" class="panel-collapse-btn" onclick="toggleTimerPanel()" aria-expanded="true" title="Contraer o expandir panel">◀</button>
             </div>
 
-            <div class="fields-group">
-                <input type="text" id="wellNameInput" class="test-name-input" placeholder="Nombre del pozo (obligatorio)" maxlength="80" oninput="onMetaInputChange()">
-                <input type="text" id="locationInput" class="test-name-input" placeholder="Ciudad o departamento / dirección (obligatorio)" maxlength="80" oninput="onMetaInputChange()">
-            </div>
-
-            <div class="timer-display-box">
-                <div id="timer">00:00:00</div>
-                <div id="cronometerStartTime">Listo para iniciar ciclo de 24h</div>
-            </div>
-
-            <div class="progress-wrapper">
-                <div class="progress-meta">
-                    <span>Progreso 24h</span>
-                    <span id="progressPercent">0%</span>
+            <div class="panel-collapsible-body">
+                <!-- Puente oculto para compatibilidad con app.js / exporters.js -->
+                <div class="fields-group" style="display:none;" aria-hidden="true">
+                    <input type="text" id="wellNameInput" oninput="onMetaInputChange()">
+                    <input type="text" id="locationInput" oninput="onMetaInputChange()">
                 </div>
-                <div class="progress-track">
-                    <div id="progressFill" class="progress-fill"></div>
+
+                <div class="timer-display-box">
+                    <div id="timer">00:00:00</div>
+                    <div id="cronometerStartTime">Listo para iniciar ciclo de bombeo</div>
                 </div>
-            </div>
 
-            <div class="quick-log-box">
-                <div id="quickLogLabel" class="quick-log-title">✏️ Lectura rápida · Control 10 min</div>
-                <div class="quick-log-row">
-                    <input type="text" id="quickReadingInput" class="quick-log-input" placeholder="Nivel o caudal (ej. 12.4 m / 15 L/s)" maxlength="40">
-                    <button type="button" class="mini-btn load" onclick="saveQuickMilestoneReading(false)">Listo</button>
-                </div>
-            </div>
-
-            <div class="controls-grid">
-                <button id="startBtn" class="btn btn-primary" onclick="startTimer()">▶ Iniciar Bombeo</button>
-                <button class="btn btn-jump" onclick="scrollToNextMilestone()">🎯 Ir al próximo control clave</button>
-                <button class="btn btn-save" onclick="saveCurrentTest(false)">💾 Guardar Prueba Aquí</button>
-                <button class="btn btn-excel" onclick="exportToExcel()">📊 Guardar Excel</button>
-                <button class="btn btn-pdf" onclick="exportToPDF()">📄 Guardar PDF</button>
-                <button id="resetBtn" class="btn btn-secondary" onclick="handleResetClick()">↺ Reiniciar</button>
-                <button id="accelerateBtn" class="btn btn-secondary btn-accel" onclick="accelerateTime()">⚡ Acelerar</button>
-
-                <div class="tech-drawer-wrap">
-                    <button type="button" class="tech-toggle-btn" onclick="toggleTechDrawer()">
-                        <span>⚙️ Opciones técnicas</span>
-                        <span id="techToggleArrow">▾</span>
-                    </button>
-                    <div id="techBody" class="tech-body">
-                        <input type="url" id="apiBaseInput" class="test-name-input" placeholder="URL API Neon (ej. http://127.0.0.1:8000)" onchange="setApiBase(this.value)">
-                        <button type="button" class="btn btn-test-alert" onclick="triggerCriticalAlert(0, true)">🔔 Probar Sonido / Vibración</button>
+                <div class="progress-wrapper">
+                    <div class="progress-meta">
+                        <span>Progreso</span>
+                        <span id="progressPercent">0%</span>
+                    </div>
+                    <div class="progress-track">
+                        <div id="progressFill" class="progress-fill"></div>
                     </div>
                 </div>
-            </div>
 
-            <div id="infoMessage"></div>
+                <div class="quick-log-box">
+                    <div id="quickLogLabel" class="quick-log-title">✏️ Lectura rápida · Control 10 min</div>
+                    <div class="quick-log-row">
+                        <input type="text" id="quickReadingInput" class="quick-log-input" placeholder="Descenso (pies) / Alt. piezométrica / Obs." maxlength="60">
+                        <button type="button" class="mini-btn load" onclick="saveQuickMilestoneReading(false)">Listo</button>
+                    </div>
+                </div>
+
+                <div class="controls-grid">
+                    <button id="startBtn" type="button" class="btn btn-primary" onclick="startTimer()">▶ Iniciar Bombeo</button>
+                    <button id="stopBtn" type="button" class="btn btn-stop" onclick="stopPumpTest()">⏹ Stop</button>
+                    <button id="newTestBtn" type="button" class="btn btn-new-test" onclick="openNewPumpTestModal()">➕ Nueva prueba de bombeo</button>
+                    <button class="btn btn-jump" type="button" onclick="scrollToNextMilestone()">🎯 Ir al próximo control clave</button>
+                    <button class="btn btn-save" type="button" onclick="saveCurrentTest(false)">💾 Guardar Prueba Aquí</button>
+                    <button class="btn btn-excel" type="button" onclick="exportToExcel()">📊 Guardar Excel</button>
+                    <button class="btn btn-pdf" type="button" onclick="exportToPDF()">📄 Guardar PDF</button>
+                    <button id="resetBtn" type="button" class="btn btn-secondary" onclick="handleResetClick()">↺ Reiniciar</button>
+                    <button id="accelerateBtn" type="button" class="btn btn-secondary btn-accel" onclick="accelerateTime()">⚡ Acelerar</button>
+
+                    <div class="tech-drawer-wrap">
+                        <button type="button" class="tech-toggle-btn" onclick="toggleTechDrawer()">
+                            <span>⚙️ Opciones técnicas</span>
+                            <span id="techToggleArrow">▾</span>
+                        </button>
+                        <div id="techBody" class="tech-body">
+                            <input type="url" id="apiBaseInput" class="test-name-input" placeholder="URL API Neon (ej. http://127.0.0.1:8000)" onchange="setApiBase(this.value)">
+                            <button type="button" class="btn btn-test-alert" onclick="triggerCriticalAlert(0, true)">🔔 Probar Sonido / Vibración</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="infoMessage"></div>
+            </div>
         </section>
 
         <section class="glass-card">
-            <div class="table-header-bar">
-                <div>
-                    <h2 class="table-title">Tabla de Bombeo</h2>
-                    <p id="activeTestLabel" class="table-subtitle">Secuencia hasta 1,440 min (24 horas)</p>
+            <div class="enacal-sheet-header">
+                <div class="enacal-logo-box">
+                    <svg viewBox="0 0 220 76" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Logo ENACAL">
+                        <rect x="1" y="1" width="218" height="74" rx="8" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5"/>
+                        <circle cx="110" cy="31" r="19" fill="none" stroke="#0284c7" stroke-width="3"/>
+                        <text x="110" y="36" text-anchor="middle" font-family="Georgia, serif" font-size="14" font-weight="700" fill="#0369a1">ENACAL</text>
+                        <text x="110" y="63" text-anchor="middle" font-family="Inter, sans-serif" font-size="9" font-weight="700" fill="#0f172a">¡Una empresa del Pueblo!</text>
+                    </svg>
+                </div>
+                <div class="enacal-title-center">
+                    <div class="org">EMPRESA NICARAGÜENSE DE ACUEDUCTOS Y ALCANTARILLADOS SANITARIO</div>
+                    <div class="sub">ENACAL</div>
+                    <div class="doc">GERENCIA DE CONSTRUCCIÓN DE POZOS</div>
+                    <div class="doc">REGISTRO DE PRUEBA DE BOMBEO</div>
+                    <div class="exp">EXPLOTACIÓN:</div>
+                </div>
+                <div class="enacal-logo-box">
+                    <svg viewBox="0 0 240 76" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Gobierno de Reconciliación y Unidad Nacional">
+                        <rect x="1" y="1" width="238" height="74" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+                        <polygon points="34,58 56,16 78,58" fill="none" stroke="#0284c7" stroke-width="3"/>
+                        <text x="152" y="29" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#0369a1">Gobierno de Reconciliación</text>
+                        <text x="152" y="42" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#0369a1">y Unidad Nacional</text>
+                        <text x="152" y="60" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-size="11" font-weight="700" fill="#db2777">¡El Pueblo, Presidente!</text>
+                    </svg>
                 </div>
             </div>
+
+            <div class="enacal-meta-grid">
+                <div class="enacal-meta-col">
+                    <div class="enacal-meta-row"><label for="metaPozoDe">Pozo de:</label><input id="metaPozoDe" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaFecha">Fecha:</label><input id="metaFecha" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaLocalidad">Localidad:</label><input id="metaLocalidad" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaMunicipio">Municipio:</label><input id="metaMunicipio" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaNombre">N.° - Nombre:</label><input id="metaNombre" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaPerforadoPor">Perforado por:</label><input id="metaPerforadoPor" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaProfundidad">Profundidad del:</label><input id="metaProfundidad" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaDescripcion">Descripción lugar:</label><input id="metaDescripcion" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaTipoPerf">Tipo perforación:</label><input id="metaTipoPerf" type="text"></div>
+                </div>
+
+                <div class="enacal-meta-col">
+                    <div class="enacal-meta-row"><label for="metaRejilla">Rejilla de:</label><input id="metaRejilla" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaUnidad">Unidad impulsora:</label><input id="metaUnidad" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaEtapas">N.° de etapas:</label><input id="metaEtapas" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaColumna">Columna de bomba:</label><input id="metaColumna" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaDescarga">Tubo descarga:</label><input id="metaDescarga" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaAlturaPiez">Altura piezométrica:</label><input id="metaAlturaPiez" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaNivelEst">Nivel estático:</label><input id="metaNivelEst" type="text"></div>
+                </div>
+
+                <div class="enacal-meta-col">
+                    <div class="enacal-meta-row"><label for="metaCaudal">Caudal promedio:</label><input id="metaCaudal" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaHoraInicio">Hora de inicio:</label><input id="metaHoraInicio" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaHoraFin">Hora de fin:</label><input id="metaHoraFin" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaDuracion">Duración horas:</label><input id="metaDuracion" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaGenerador">Generador:</label><input id="metaGenerador" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaMotor">Motor sumergible:</label><input id="metaMotor" type="text"></div>
+                    <div class="enacal-meta-row"><label for="metaTotalHoras">Total horas trab.:</label><input id="metaTotalHoras" type="text"></div>
+                </div>
+            </div>
+
             <div class="table-scroll">
-                <table id="minuteTable">
+                <table id="minuteTable" class="enacal-table">
                     <thead>
-                        <tr><th>Hora</th><th>Tiempo (min)</th><th>Control / Lectura</th></tr>
+                        <tr>
+                            <th colspan="5">DESCENSO</th>
+                            <th colspan="7">RECUPERACIÓN</th>
+                        </tr>
+                        <tr>
+                            <th>FECHA</th>
+                            <th>HORA</th>
+                            <th>TIEMPO DE BOMBEO (MIN)</th>
+                            <th>DESCENSO (PIES)</th>
+                            <th>ALTURA PIEZOMÉTRICA</th>
+                            <th>FECHA</th>
+                            <th>HORA</th>
+                            <th>TIEMPO DE RECUPERACIÓN (MIN)</th>
+                            <th>DEPRESIÓN RESIDUAL (PIES)</th>
+                            <th>RECUPERACIÓN (PIES)</th>
+                            <th>1/+1</th>
+                            <th>OBSERVACIÓN</th>
+                        </tr>
                     </thead>
                     <tbody id="minuteTableBody"></tbody>
                 </table>
             </div>
         </section>
     </main>
+
+    <!-- Modal para crear nueva prueba de bombeo -->
+    <div id="newTestModal" class="enacal-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="newTestModalTitle">
+        <div class="enacal-modal-card">
+            <h3 id="newTestModalTitle" style="margin:0 0 6px;">Nueva prueba de bombeo</h3>
+            <p class="table-subtitle" style="margin:0 0 14px;">Limpia la pantalla y registra el nombre del pozo y la ciudad.</p>
+            <div class="enacal-modal-field">
+                <label for="modalWellName">Nombre / N.° del pozo *</label>
+                <input id="modalWellName" type="text" placeholder="Ej. Pozo #4 Las Mercedes" required>
+            </div>
+            <div class="enacal-modal-field">
+                <label for="modalCity">Ciudad / Municipio *</label>
+                <input id="modalCity" type="text" placeholder="Ej. Managua" required>
+            </div>
+            <div class="enacal-modal-field">
+                <label for="modalLocality">Localidad / Sector</label>
+                <input id="modalLocality" type="text" placeholder="Ej. Villa Fontana">
+            </div>
+            <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:14px;">
+                <button type="button" class="btn btn-secondary" onclick="closeNewPumpTestModal()">Cancelar</button>
+                <button type="button" class="btn btn-primary" onclick="confirmNewPumpTest()">Limpiar y crear</button>
+            </div>
+        </div>
+    </div>
 
     <div id="botSpeech" class="bot-speech" role="status" aria-live="polite"></div>
     <button id="telemetryBot" type="button" class="telemetry-bot" onclick="onBotClick()" aria-label="Asistente de telemetría">
@@ -150,5 +425,363 @@
             <span class="bot-eye"></span>
         </span>
     </button>
+
+    <script>
+        (function () {
+            const ENACAL_SEQ = [
+                0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+                12, 14, 16, 18, 20,
+                25, 30, 35, 40, 45, 50, 55, 60,
+                70, 80, 90, 100, 110, 120,
+                140, 160, 180, 200, 220, 240, 270, 300, 330, 360,
+                420, 480, 540, 600, 720, 840, 960, 1080, 1200, 1320,
+                1440, 1560, 1680, 1740, 1800
+            ];
+
+            const RECOVERY_FIXED = [
+                0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10,
+                12, 14, 16, 18, 20,
+                25, 30, 35, 40, 45, 50, 55, 60,
+                70, 80, 90, 100, 110, 120
+            ];
+
+            // Columnas bloqueadas: 0=FECHA(desc), 2=TIEMPO BOMBEO, 5=FECHA(rec), 7=TIEMPO RECUPERACION
+            const LOCKED_COLS = new Set([0, 2, 5, 7]);
+
+            let repairing = false;
+            let restoringRows = false;
+            let syncingMeta = false;
+            let autoSavedOnFinish = false;
+            let observerTimer = null;
+            let tableObserver = null;
+
+            function setTextIfDiff(el, nextText) {
+                const val = String(nextText ?? '');
+                if (el && el.textContent !== val) {
+                    el.textContent = val;
+                }
+            }
+
+            function syncMetaBridge() {
+                if (syncingMeta) return;
+                syncingMeta = true;
+                const wellInput = document.getElementById('wellNameInput');
+                const locInput = document.getElementById('locationInput');
+                const nombre = document.getElementById('metaNombre')?.value.trim() || '';
+                const pozoDe = document.getElementById('metaPozoDe')?.value.trim() || '';
+                const loc = document.getElementById('metaLocalidad')?.value.trim() || '';
+                const muni = document.getElementById('metaMunicipio')?.value.trim() || '';
+
+                if (wellInput) wellInput.value = nombre || pozoDe;
+                if (locInput) locInput.value = [loc, muni].filter(Boolean).join(' / ');
+                syncingMeta = false;
+            }
+
+            function extractTimeOnly(raw) {
+                const str = String(raw || '').trim();
+                if (!str) return '';
+                const ampm = str.match(/\b(\d{1,2}:\d{2}(?::\d{2})?\s*(?:AM|PM))\b/i);
+                if (ampm) return ampm[1].toUpperCase();
+                const h24 = str.match(/\b(\d{1,2}:\d{2})\b/);
+                return h24 ? h24[1] : '';
+            }
+
+            function formatFechaHora(dateObj) {
+                const d = dateObj instanceof Date && !Number.isNaN(dateObj.getTime()) ? dateObj : new Date();
+                const dd = String(d.getDate()).padStart(2, '0');
+                const mm = String(d.getMonth() + 1).padStart(2, '0');
+                const yyyy = d.getFullYear();
+                const hh = String(d.getHours()).padStart(2, '0');
+                const min = String(d.getMinutes()).padStart(2, '0');
+                return { fecha: `${dd}/${mm}/${yyyy}`, hora: `${hh}:${min}` };
+            }
+
+            function applyRowPermissionsAndDefaults(tbody) {
+                const now = new Date();
+                const metaFecha = document.getElementById('metaFecha')?.value.trim();
+                const metaHoraRaw = document.getElementById('metaHoraInicio')?.value.trim();
+                const baseHoraStr = extractTimeOnly(metaHoraRaw);
+
+                const baseDate = new Date(now);
+                if (baseHoraStr) {
+                    const m12 = baseHoraStr.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+                    const m24 = baseHoraStr.match(/^(\d{1,2}):(\d{2})$/);
+                    if (m12) {
+                        let h = Number(m12[1]) % 12;
+                        if (m12[3].toUpperCase() === 'PM') h += 12;
+                        baseDate.setHours(h, Number(m12[2]), 0, 0);
+                    } else if (m24) {
+                        baseDate.setHours(Number(m24[1]), Number(m24[2]), 0, 0);
+                    }
+                }
+
+                tbody.querySelectorAll('tr').forEach((tr) => {
+                    const tds = Array.from(tr.children);
+                    if (tds.length !== 12) return;
+
+                    const mins = Number(tr.dataset.minutes);
+                    const targetTime = Number.isFinite(mins)
+                        ? new Date(baseDate.getTime() + mins * 60000)
+                        : baseDate;
+                    const computed = formatFechaHora(targetTime);
+
+                    if (!tds[0].textContent.trim()) {
+                        setTextIfDiff(tds[0], metaFecha || computed.fecha);
+                    }
+                    const currentHora = tds[1].textContent.trim();
+                    if (!currentHora || currentHora.includes('/')) {
+                        setTextIfDiff(tds[1], computed.hora);
+                    }
+
+                    tds.forEach((td, colIdx) => {
+                        if (LOCKED_COLS.has(colIdx)) {
+                            if (td.contentEditable !== 'false') td.contentEditable = 'false';
+                            td.classList.add('mono-col', 'locked-col');
+                            td.classList.remove('editable-col');
+                        } else {
+                            if (td.contentEditable !== 'true') td.contentEditable = 'true';
+                            td.classList.add('editable-col');
+                            td.classList.remove('locked-col');
+                        }
+                    });
+                });
+            }
+
+            function runRestoreRowsSafe(fallbackRows) {
+                if (restoringRows || typeof window.restoreEnacalTableRows !== 'function') return;
+                restoringRows = true;
+                if (tableObserver) tableObserver.disconnect();
+                try {
+                    window.restoreEnacalTableRows(fallbackRows);
+                } finally {
+                    const tbody = document.getElementById('minuteTableBody');
+                    if (tableObserver && tbody) {
+                        tableObserver.observe(tbody, { childList: true });
+                    }
+                    setTimeout(() => { restoringRows = false; }, 120);
+                }
+            }
+
+            function ensureEnacalRows() {
+                const tbody = document.getElementById('minuteTableBody');
+                if (!tbody || repairing || restoringRows) return;
+
+                const rows = Array.from(tbody.querySelectorAll('tr'));
+                const needsRepair =
+                    rows.length !== ENACAL_SEQ.length ||
+                    rows.some((tr, idx) => {
+                        const tds = tr.children;
+                        if (tds.length !== 12) return true;
+                        const expectedRec = RECOVERY_FIXED[idx] !== undefined ? String(RECOVERY_FIXED[idx]) : '';
+                        return tds[7].textContent.trim() !== expectedRec;
+                    });
+
+                if (!needsRepair) {
+                    if (tableObserver) tableObserver.disconnect();
+                    applyRowPermissionsAndDefaults(tbody);
+                    if (tableObserver) tableObserver.observe(tbody, { childList: true });
+                    return;
+                }
+
+                repairing = true;
+                if (tableObserver) tableObserver.disconnect();
+                try {
+                    const prevValues = new Map();
+                    rows.forEach(tr => {
+                        const mins = Number(tr.dataset.minutes);
+                        const tds = tr.children;
+                        if (Number.isFinite(mins) && tds.length === 12) {
+                            prevValues.set(mins, {
+                                fecha: tds[0].textContent,
+                                hora: tds[1].textContent,
+                                descenso: tds[3].textContent,
+                                altura: tds[4].textContent,
+                                recFecha: tds[5].textContent,
+                                recHora: tds[6].textContent,
+                                depresion: tds[8].textContent,
+                                recuperacion: tds[9].textContent,
+                                unoMasUno: tds[10].textContent,
+                                obs: tds[11].textContent
+                            });
+                        }
+                    });
+
+                    const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                    tbody.dataset.enacalManaged = '1';
+                    tbody.innerHTML = ENACAL_SEQ.map((mins, idx) => {
+                        const recMin = RECOVERY_FIXED[idx] !== undefined ? RECOVERY_FIXED[idx] : '';
+                        const saved = prevValues.get(mins) || {};
+
+                        return `<tr data-minutes="${mins}">
+                            <td>${esc(saved.fecha)}</td>
+                            <td>${esc(saved.hora)}</td>
+                            <td class="mono-col">${mins}</td>
+                            <td>${esc(saved.descenso)}</td>
+                            <td>${esc(saved.altura)}</td>
+                            <td>${esc(saved.recFecha)}</td>
+                            <td>${esc(saved.recHora)}</td>
+                            <td class="mono-col">${recMin}</td>
+                            <td>${esc(saved.depresion)}</td>
+                            <td>${esc(saved.recuperacion)}</td>
+                            <td>${esc(saved.unoMasUno)}</td>
+                            <td>${esc(saved.obs)}</td>
+                        </tr>`;
+                    }).join('');
+
+                    applyRowPermissionsAndDefaults(tbody);
+                } finally {
+                    if (tableObserver) tableObserver.observe(tbody, { childList: true });
+                    repairing = false;
+                }
+            }
+
+            window.isRestoringEnacalRows = () => restoringRows;
+
+            async function forceSaveCurrentTest(reason) {
+                if (typeof saveCurrentTest === 'function') {
+                    await saveCurrentTest(true);
+                }
+                const info = document.getElementById('infoMessage');
+                if (info) {
+                    info.textContent = `✅ Prueba guardada automáticamente (${reason}).`;
+                }
+            }
+
+            window.stopPumpTest = async function () {
+                if (typeof pauseTimer === 'function') pauseTimer();
+                if (typeof stopAlert === 'function') stopAlert();
+
+                const now = formatFechaHora(new Date());
+                const horaFinEl = document.getElementById('metaHoraFin');
+                if (horaFinEl && !horaFinEl.value.trim()) horaFinEl.value = now.hora;
+
+                const statusText = document.getElementById('statusText');
+                if (statusText) statusText.textContent = 'Detenida (Stop)';
+
+                await forceSaveCurrentTest('Stop');
+            };
+
+            window.openNewPumpTestModal = function () {
+                const modal = document.getElementById('newTestModal');
+                if (!modal) return;
+                document.getElementById('modalWellName').value = '';
+                document.getElementById('modalCity').value = '';
+                document.getElementById('modalLocality').value = '';
+                modal.style.display = 'flex';
+                setTimeout(() => document.getElementById('modalWellName')?.focus(), 50);
+            };
+
+            window.closeNewPumpTestModal = function () {
+                const modal = document.getElementById('newTestModal');
+                if (modal) modal.style.display = 'none';
+            };
+
+            window.confirmNewPumpTest = function () {
+                const wellName = document.getElementById('modalWellName')?.value.trim() || '';
+                const city = document.getElementById('modalCity')?.value.trim() || '';
+                const locality = document.getElementById('modalLocality')?.value.trim() || '';
+
+                if (!wellName || !city) {
+                    alert('Ingresa al menos el nombre del pozo y la ciudad/municipio.');
+                    return;
+                }
+
+                if (typeof stopAlert === 'function') stopAlert();
+                if (typeof resetTimer === 'function') resetTimer(true);
+
+                document.querySelectorAll('.enacal-meta-grid input').forEach((inp) => {
+                    inp.value = '';
+                });
+
+                const tbody = document.getElementById('minuteTableBody');
+                if (tbody) tbody.innerHTML = '';
+
+                const now = formatFechaHora(new Date());
+                const setVal = (id, v) => {
+                    const el = document.getElementById(id);
+                    if (el) el.value = v;
+                };
+                setVal('metaNombre', wellName);
+                setVal('metaPozoDe', wellName);
+                setVal('metaMunicipio', city);
+                setVal('metaLocalidad', locality);
+                setVal('metaFecha', now.fecha);
+                syncMetaBridge();
+
+                const timerEl = document.getElementById('timer');
+                if (timerEl) timerEl.textContent = '00:00:00';
+                const progressFill = document.getElementById('progressFill');
+                if (progressFill) progressFill.style.width = '0%';
+                const progressPercent = document.getElementById('progressPercent');
+                if (progressPercent) progressPercent.textContent = '0%';
+
+                autoSavedOnFinish = false;
+                window.closeNewPumpTestModal();
+                ensureEnacalRows();
+                document.dispatchEvent(new Event('enacal:rebuild-rows'));
+            };
+
+            const PANEL_KEY = 'enacal_panel_collapsed';
+            function applyPanelState(collapsed) {
+                const layout = document.querySelector('.app-layout');
+                const btn = document.getElementById('togglePanelBtn');
+                if (!layout) return;
+                layout.classList.toggle('panel-collapsed', collapsed);
+                if (btn) {
+                    btn.textContent = collapsed ? '▶' : '◀';
+                    btn.setAttribute('aria-expanded', String(!collapsed));
+                    btn.title = collapsed ? 'Desplegar panel del cronómetro' : 'Contraer panel del cronómetro';
+                }
+            }
+
+            window.toggleTimerPanel = function () {
+                const layout = document.querySelector('.app-layout');
+                const next = !layout?.classList.contains('panel-collapsed');
+                try { localStorage.setItem(PANEL_KEY, next ? '1' : '0'); } catch (_) {}
+                applyPanelState(next);
+            };
+
+            window.addEventListener('DOMContentLoaded', () => {
+                let savedCollapsed = false;
+                try { savedCollapsed = localStorage.getItem(PANEL_KEY) === '1'; } catch (_) {}
+                applyPanelState(savedCollapsed);
+
+                ['metaNombre', 'metaPozoDe', 'metaLocalidad', 'metaMunicipio'].forEach(id => {
+                    document.getElementById(id)?.addEventListener('input', syncMetaBridge);
+                });
+
+                ensureEnacalRows();
+                const tbody = document.getElementById('minuteTableBody');
+                if (tbody) {
+                    tableObserver = new MutationObserver(() => {
+                        if (repairing || restoringRows) return;
+                        clearTimeout(observerTimer);
+                        observerTimer = setTimeout(() => ensureEnacalRows(), 80);
+                    });
+                    tableObserver.observe(tbody, { childList: true });
+                }
+
+                setTimeout(() => {
+                    ensureEnacalRows();
+                    runRestoreRowsSafe();
+                }, 350);
+
+                // Autoguardado obligatorio al llegar al 100% de la prueba
+                setInterval(async () => {
+                    if (autoSavedOnFinish) return;
+                    const pctText = document.getElementById('progressPercent')?.textContent?.trim() || '0%';
+                    const pct = parseFloat(pctText.replace('%', ''));
+                    if (pct >= 100) {
+                        autoSavedOnFinish = true;
+                        const now = formatFechaHora(new Date());
+                        const horaFinEl = document.getElementById('metaHoraFin');
+                        if (horaFinEl && !horaFinEl.value.trim()) horaFinEl.value = now.hora;
+                        if (typeof pauseTimer === 'function') pauseTimer();
+                        await forceSaveCurrentTest('fin de prueba 100%');
+                    }
+                }, 1000);
+            });
+        })();
+    </script>
 </body>
 </html>
