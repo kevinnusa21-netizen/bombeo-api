@@ -166,19 +166,40 @@ function saveBannerReading() { saveQuickMilestoneReading(true); }
 function setStatus(run, txt) { document.getElementById('statusBadge').classList.toggle('running', run); document.getElementById('statusText').textContent = txt || (run ? 'En ejecución' : 'En espera'); }
 function onMetaInputChange() { document.getElementById('activeTestLabel').textContent = [getWellInfo().wellName, getWellInfo().location].filter(Boolean).join(' · ') || 'Secuencia hasta 1,440 min (24 horas)'; persistActiveSession(); }
 function toggleTechDrawer() { const o = document.getElementById('techBody').classList.toggle('open'); document.getElementById('techToggleArrow').textContent = o ? '▴' : '▾'; }
-function toggleDrawer(force) { const p = document.getElementById('drawerPanel'), b = document.getElementById('drawerBackdrop'), open = typeof force === 'boolean' ? force : !p.classList.contains('open'); p.classList.toggle('open', open); b.classList.toggle('open', open); if (open) renderSavedTests(); }
+function toggleDrawer(force) {
+    const p = document.getElementById('drawerPanel'), b = document.getElementById('drawerBackdrop');
+    const open = typeof force === 'boolean' ? force : !p.classList.contains('open');
+    p.classList.toggle('open', open); b.classList.toggle('open', open);
+    if (open) { renderSavedTests(); syncSavedTestsFromCloud().then(renderSavedTests); }
+}
 function toggleDarkMode() { const l = document.body.classList.toggle('light-mode'); document.getElementById('toggleModeBtn').textContent = l ? '🌙' : '☀️'; }
 function scrollToNextMilestone() { const m = MILESTONES.find((x) => state.seconds < x * 60); if (m) document.querySelector(`#minuteTableBody tr[data-minutes="${m}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
 function accelerateTime() { state.accelerated = !state.accelerated; document.getElementById('accelerateBtn').classList.toggle('active', state.accelerated); if (state.isRunningFlag) { state.startTimestamp = Date.now() - (state.seconds * 1000) / (state.accelerated ? 100 : 1); clearInterval(state.timer); state.timer = setInterval(() => syncElapsedFromRealClock(true), state.accelerated ? 50 : 500); } persistActiveSession(); }
 function handleResetClick() { if (!state.resetArmed && (state.startTime || state.seconds > 0)) { state.resetArmed = true; document.getElementById('resetBtn').textContent = '⚠️ Confirmar Reiniciar'; setTimeout(() => { state.resetArmed = false; document.getElementById('resetBtn').textContent = '↺ Reiniciar'; }, 4000); return; } resetTimer(); }
 function resetTimer() { clearInterval(state.timer); releaseScreenWakeLock(); stopAlert(); Object.assign(state, { timer: null, isRunningFlag: false, startTimestamp: null, autoSavedOnFinish: false, milestoneReadings: {}, seconds: 0, accelerated: false, startTime: null, resetArmed: false }); state.alertedMilestones.clear(); localStorage.removeItem(ACTIVE_SESSION_KEY); buildTable(null); updateTimerDisplay(); setStatus(false); syncBotState(); }
 function updateSavedCountLabel() { const c = getSavedTests().length; document.getElementById('topbarSavedCount').textContent = `${c} ${c === 1 ? 'prueba guardada' : 'pruebas guardadas'} aquí`; }
-function deleteSavedTest(id) { setSavedTests(getSavedTests().filter((t) => t.id !== id)); renderSavedTests(); }
-function loadSavedTest(id) { const f = getSavedTests().find((t) => t.id === id); if (!f) return; resetTimer(); state.seconds = f.seconds || 0; state.startTime = f.startTimeIso ? new Date(f.startTimeIso) : null; state.milestoneReadings = { ...(f.milestoneReadings || {}) }; document.getElementById('wellNameInput').value = f.wellName || ''; document.getElementById('locationInput').value = f.location || ''; buildTable(state.startTime); updateTableHighlights(); updateTimerDisplay(); setStatus(false, 'Cargada'); toggleDrawer(false); }
-function renderSavedTests() { const tests = getSavedTests(); document.getElementById('savedTestsList').innerHTML = tests.length ? tests.map((t) => `<div class="saved-item"><div class="saved-item-title">${escapeHtml(t.wellName)}</div><div class="saved-item-meta">${formatSeconds(t.seconds || 0)}</div><div class="saved-item-actions"><button class="mini-btn load" onclick="loadSavedTest(${t.id})">Abrir tabla</button><button class="mini-btn del" onclick="deleteSavedTest(${t.id})">Borrar</button></div></div>`).join('') : '<p class="table-subtitle">Aún no has guardado pruebas.</p>'; }
+function deleteSavedTest(id) { setSavedTests(getSavedTests().filter((t) => String(t.id) !== String(id))); renderSavedTests(); }
+function loadSavedTest(id) {
+    const f = getSavedTests().find((t) => String(t.id) === String(id));
+    if (!f) return;
+    resetTimer();
+    state.seconds = f.elapsedSeconds ?? f.seconds ?? 0;
+    state.startTime = (f.startedAt || f.startTimeIso) ? new Date(f.startedAt || f.startTimeIso) : null;
+    state.milestoneReadings = { ...(f.milestoneReadings || {}) };
+    document.getElementById('wellNameInput').value = f.wellName || '';
+    document.getElementById('locationInput').value = f.location || '';
+    buildTable(state.startTime); updateTableHighlights(); updateTimerDisplay(); setStatus(false, 'Cargada'); toggleDrawer(false);
+}
+function renderSavedTests() {
+    const tests = getSavedTests();
+    document.getElementById('savedTestsList').innerHTML = tests.length
+        ? tests.map((t) => `<div class="saved-item"><div class="saved-item-title">${escapeHtml(t.wellName)}</div><div class="saved-item-meta">${formatSeconds(t.elapsedSeconds ?? t.seconds ?? 0)}</div><div class="saved-item-actions"><button class="mini-btn load" onclick="loadSavedTest('${escapeHtml(String(t.id))}')">Abrir tabla</button><button class="mini-btn del" onclick="deleteSavedTest('${escapeHtml(String(t.id))}')">Borrar</button></div></div>`).join('')
+        : '<p class="table-subtitle">Aún no has guardado pruebas.</p>';
+}
 
 document.getElementById('apiBaseInput').value = getApiBase();
 if (!restoreActiveSession()) buildTable(null);
 updateSavedCountLabel(); updateNextMilestoneLabel(); updateQuickLogLabel(); syncBotState(); moveBotToSafeSpot(); startBotRoaming(); flushSyncQueue();
+syncSavedTestsFromCloud().then(renderSavedTests);
 document.addEventListener('visibilitychange', () => { if (document.hidden) { persistActiveSession(); releaseScreenWakeLock(); } else if (state.isRunningFlag) { requestScreenWakeLock(); syncElapsedFromRealClock(true); flushSyncQueue(); } });
 window.addEventListener('resize', moveBotToSafeSpot);

@@ -68,4 +68,32 @@ function setSavedTests(list) {
     updateSavedCountLabel();
 }
 
+async function fetchCloudTests(limit = 50) {
+    const res = await fetch(`${getApiBase()}/tests?limit=${limit}`, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return Array.isArray(data.tests) ? data.tests : [];
+}
+
+async function syncSavedTestsFromCloud() {
+    try {
+        const cloudTests = await fetchCloudTests(50);
+        const normalized = cloudTests.map(t => ({
+            id: `neon_${t.id}`,
+            cloudId: t.id,
+            wellName: t.well_name || '',
+            location: t.location || '',
+            startedAt: t.started_at,
+            elapsedSeconds: Number(t.elapsed_seconds || 0),
+            autoFinished: Boolean(t.auto_finished),
+            createdAt: t.created_at,
+            source: 'cloud'
+        }));
+        setSavedTests(normalized);
+        return normalized;
+    } catch {
+        return getSavedTests();
+    }
+}
+
 window.addEventListener('online', flushSyncQueue);
