@@ -15,10 +15,18 @@ function getApiBase() {
     return saved;
 }
 
+function syncApiGlobals() {
+    const base = getApiBase();
+    window.API_BASE_URL = base;
+    window.BOMBO_API_URL = base;
+    return base;
+}
+
 function setApiBase(url) {
     const clean = (url || '').trim().replace(/\/+$/, '');
     if (clean) localStorage.setItem(API_BASE_KEY, clean);
     else localStorage.removeItem(API_BASE_KEY);
+    syncApiGlobals();
     flushSyncQueue();
 }
 
@@ -34,10 +42,11 @@ function saveSyncQueue(q) {
 async function flushSyncQueue() {
     const queue = loadSyncQueue();
     if (!queue.length) return;
+    const base = syncApiGlobals();
     const remaining = [];
     for (const item of queue) {
         try {
-            const res = await fetch(`${getApiBase()}${item.endpoint}`, {
+            const res = await fetch(`${base}${item.endpoint}`, {
                 method: item.method,
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(item.payload)
@@ -69,7 +78,8 @@ function setSavedTests(list) {
 }
 
 async function fetchCloudTests(limit = 50) {
-    const res = await fetch(`${getApiBase()}/tests?limit=${limit}`, { cache: 'no-store' });
+    const base = syncApiGlobals();
+    const res = await fetch(`${base}/tests?limit=${limit}`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     return Array.isArray(data.tests) ? data.tests : [];
@@ -96,4 +106,5 @@ async function syncSavedTestsFromCloud() {
     }
 }
 
+syncApiGlobals();
 window.addEventListener('online', flushSyncQueue);

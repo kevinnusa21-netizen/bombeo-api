@@ -1,14 +1,17 @@
 const ENACAL_ROWS_KEY = 'enacal_table_rows_v1';
+const USE_24H_TIME = true;
 
 function pad(n) { return n < 10 ? '0' + n : n; }
 function escapeHtml(s) { return String(s ?? '').replace(/[&<>"']/g, (m) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m])); }
 function formatSeconds(t) { return `${pad(Math.floor(t / 3600))}:${pad(Math.floor((t % 3600) / 60))}:${pad(t % 60)}`; }
+function formatDateDMY(d) { return `${pad(d.getDate())}/${pad(d.getMonth() + 1)}/${d.getFullYear()}`; }
 function getFormatted12HourTime(d) { return `${d.getHours() % 12 || 12}:${pad(d.getMinutes())} ${d.getHours() < 12 ? 'AM' : 'PM'}`; }
 function getFormatted24HourTime(d) { return `${pad(d.getHours())}:${pad(d.getMinutes())}`; }
+function formatClockTime(d) { return USE_24H_TIME ? getFormatted24HourTime(d) : getFormatted12HourTime(d); }
 function getWellInfo() { return { wellName: document.getElementById('wellNameInput')?.value.trim() || '', location: document.getElementById('locationInput')?.value.trim() || '' }; }
 function getStartDateTimeLabel() {
     if (!state.startTime) return 'No iniciada';
-    return `${state.startTime.toLocaleDateString('es-NI', { day: '2-digit', month: '2-digit', year: 'numeric' })} ${getFormatted12HourTime(state.startTime)}`;
+    return `${formatDateDMY(state.startTime)} ${formatClockTime(state.startTime)}`;
 }
 
 function getEnacalMetaSnapshot() {
@@ -117,7 +120,7 @@ function restoreActiveSession() {
     buildTable(state.startTime);
     restoreEnacalTableRows(raw.tableRows);
     const startEl = document.getElementById('cronometerStartTime');
-    if (state.startTime && startEl) startEl.textContent = `Iniciado a las ${getFormatted12HourTime(state.startTime)}`;
+    if (state.startTime && startEl) startEl.textContent = `Iniciado a las ${formatClockTime(state.startTime)}`;
     if (state.isRunningFlag && state.startTimestamp) {
         syncElapsedFromRealClock(false);
         state.timer = setInterval(() => syncElapsedFromRealClock(true), state.accelerated ? 50 : 500);
@@ -146,13 +149,15 @@ function startTimer() {
     if (!validateRequiredFields() || state.isRunningFlag) return;
     unlockAudioAndPermissions();
     if (!state.startTime) {
-        state.startTime = new Date(); state.startTime.setSeconds(0);
+        state.startTime = new Date(); state.startTime.setSeconds(0, 0);
         state.milestoneReadings = {}; state.alertedMilestones.clear(); state.autoSavedOnFinish = false;
+        const fechaEl = document.getElementById('metaFecha');
+        if (fechaEl && !fechaEl.value.trim()) fechaEl.value = formatDateDMY(state.startTime);
         const horaInicioEl = document.getElementById('metaHoraInicio');
-        if (horaInicioEl && !horaInicioEl.value.trim()) horaInicioEl.value = getFormatted12HourTime(state.startTime);
+        if (horaInicioEl && !horaInicioEl.value.trim()) horaInicioEl.value = formatClockTime(state.startTime);
         buildTable(state.startTime);
         const startEl = document.getElementById('cronometerStartTime');
-        if (startEl) startEl.textContent = `Iniciado a las ${getFormatted12HourTime(state.startTime)}`;
+        if (startEl) startEl.textContent = `Iniciado a las ${formatClockTime(state.startTime)}`;
     }
     const factor = state.accelerated ? 100 : 1;
     state.startTimestamp = Date.now() - (state.seconds * 1000) / factor;
@@ -225,7 +230,7 @@ function syncElapsedFromRealClock(canTriggerAlert = true) {
 function saveCurrentTest(silentAuto = false) {
     const { wellName, location } = getWellInfo();
     const now = new Date();
-    const title = wellName || `Pozo ${now.toLocaleDateString('es-NI')} ${getFormatted12HourTime(now)}`;
+    const title = wellName || `Pozo ${formatDateDMY(now)} ${formatClockTime(now)}`;
     const readings = Object.entries(state.milestoneReadings).map(([k, v]) => ({ minute_mark: Number(k), reading_text: String(v) }));
     const meta = getEnacalMetaSnapshot();
     const tableRows = captureEnacalTableRows();
@@ -247,21 +252,27 @@ function saveCurrentTest(silentAuto = false) {
 
 function getCurrentRowsData() {
     const base = state.startTime || new Date();
-    return SEQUENCE.map((mins) => ({
-        hora: state.startTime ? getFormatted12HourTime(new Date(base.getTime() + mins * 60000)) : '--:-- --',
-        minutos: mins, tipo: MILESTONES.includes(mins) ? 'Control clave' : 'Lectura',
-        lectura: state.milestoneReadings[mins] || '', completado: Boolean(state.startTime && state.seconds >= mins * 60)
-    }));
+    return SEQUENCE.map((mins) => {
+        const dt = new Date(base.getTime() + mins * 60000);
+        return {
+            fecha: state.startTime ? formatDateDMY(dt) : '--/--/----',
+            hora: state.startTime ? formatClockTime(dt) : '--:--',
+            minutos: mins, tipo: MILESTONES.includes(mins) ? 'Control clave' : 'Lectura',
+            lectura: state.milestoneReadings[mins] || '', completado: Boolean(state.startTime && state.seconds >= mins * 60)
+        };
+    });
 }
 
 function buildTable(baseTime) {
     const tbody = document.getElementById('minuteTableBody');
     if (!tbody || tbody.dataset.enacalManaged === '1') return;
     tbody.innerHTML = SEQUENCE.map((mins) => {
-        const hora = baseTime ? getFormatted12HourTime(new Date(baseTime.getTime() + mins * 60000)) : '--:-- --';
+        const dt = baseTime ? new Date(baseTime.getTime() + mins * 60000) : null;
+        const fecha = dt ? formatDateDMY(dt) : '--/--/----';
+        const hora = dt ? formatClockTime(dt) : '--:--';
         const badge = MILESTONES.includes(mins) ? '<span class="badge-hito">🔔 Control clave</span>' : '<span class="badge-hito">Lectura</span>';
         const note = state.milestoneReadings[mins] ? `<span class="reading-note">✓ ${escapeHtml(state.milestoneReadings[mins])}</span>` : '';
-        return `<tr data-minutes="${mins}"><td>${hora}</td><td>${mins} min</td><td>${badge}${note}</td></tr>`;
+        return `<tr data-minutes="${mins}"><td>${fecha}</td><td>${hora}</td><td>${mins} min</td><td>${badge}${note}</td></tr>`;
     }).join('');
 }
 
@@ -286,7 +297,9 @@ function updateNextMilestoneLabel() {
     const next = MILESTONES.find((m) => state.seconds < m * 60);
     const pill = document.getElementById('nextMilestonePill');
     if (!pill) return;
-    pill.textContent = !next ? 'Claves completados ✓' : (state.startTime ? `Próximo: ${next} min (${getFormatted12HourTime(new Date(state.startTime.getTime() + next * 60000))})` : `Próximo clave: ${next} min`);
+    pill.textContent = !next
+        ? 'Claves completados ✓'
+        : (state.startTime ? `Próximo: ${next} min (${formatClockTime(new Date(state.startTime.getTime() + next * 60000))})` : `Próximo clave: ${next} min`);
 }
 
 function updateQuickLogLabel() {
