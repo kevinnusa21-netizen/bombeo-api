@@ -15,6 +15,11 @@ const ENACAL_RECOVERY_FIXED = [
     70, 80, 90, 100, 110, 120
 ];
 
+const ENACAL_ASSETS = {
+    logoEnacalUrl: 'bombeo-api/assets/logo_enacal.png',
+    logoGobiernoUrl: 'bombeo-api/assets/logo_gobierno.png'
+};
+
 function readMetaVal(id) {
     return document.getElementById(id)?.value?.trim() || '';
 }
@@ -43,350 +48,561 @@ function readStartDateTimeSafe() {
 
 function getSafeFileName() {
     const { wellName, location } = readWellInfoSafe();
-    const raw = [wellName, location].filter(Boolean).join('_') || 'registro_enacal';
+    const raw = [wellName, location].filter(Boolean).join('_') || 'registro_prueba_bombeo_enacal';
     return raw.toLowerCase().replace(/[^a-z0-9_-]+/g, '_');
+}
+
+function parseDateParts(dateStr) {
+    const raw = String(dateStr || '').trim();
+    let m = raw.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+    if (m) return { day: Number(m[1]), month: Number(m[2]), year: Number(m[3]) };
+    m = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (m) return { day: Number(m[3]), month: Number(m[2]), year: Number(m[1]) };
+    return null;
+}
+
+function parseTimeParts(timeStr) {
+    const raw = String(timeStr || '').trim();
+    const m12 = raw.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(a\.?\s*m\.?|p\.?\s*m\.?|am|pm)$/i);
+    if (m12) {
+        let hour = Number(m12[1]) % 12;
+        if (/p/i.test(m12[4])) hour += 12;
+        return { hour, minute: Number(m12[2]), second: Number(m12[3] || 0) };
+    }
+    const m24 = raw.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (m24) {
+        return { hour: Number(m24[1]), minute: Number(m24[2]), second: Number(m24[3] || 0) };
+    }
+    return null;
+}
+
+function getStartDateObj() {
+    if (typeof state !== 'undefined' && state?.startTime instanceof Date && !Number.isNaN(state.startTime.getTime())) {
+        return new Date(state.startTime.getTime());
+    }
+
+    const fechaMeta = readMetaVal('metaFecha');
+    const horaMeta = readStartDateTimeSafe();
+
+    let dParts = parseDateParts(fechaMeta);
+    let tParts = parseTimeParts(horaMeta);
+
+    if (!dParts && horaMeta) {
+        const dateMatch = horaMeta.match(/(\d{1,2}\/\d{1,2}\/\d{4}|\d{4}-\d{1,2}-\d{1,2})/);
+        if (dateMatch) dParts = parseDateParts(dateMatch[1]);
+    }
+
+    if (!dParts) {
+        const firstRow = document.querySelector('#minuteTableBody tr');
+        const firstDate = firstRow?.children?.[0]?.textContent?.trim();
+        dParts = parseDateParts(firstDate);
+    }
+
+    if (!tParts) {
+        const firstRow = document.querySelector('#minuteTableBody tr');
+        const firstTime = firstRow?.children?.[1]?.textContent?.trim();
+        tParts = parseTimeParts(firstTime);
+    }
+
+    if (!dParts) return null;
+    return new Date(
+        dParts.year,
+        dParts.month - 1,
+        dParts.day,
+        tParts?.hour ?? 0,
+        tParts?.minute ?? 0,
+        tParts?.second ?? 0,
+        0
+    );
+}
+
+function formatDateDMY(dateObj) {
+    const dd = String(dateObj.getDate()).padStart(2, '0');
+    const mm = String(dateObj.getMonth() + 1).padStart(2, '0');
+    const yyyy = dateObj.getFullYear();
+    return `${dd}/${mm}/${yyyy}`;
+}
+
+function formatTime12HM(dateObj) {
+    const h24 = dateObj.getHours();
+    const h12 = String(h24 % 12 || 12).padStart(2, '0');
+    const mm = String(dateObj.getMinutes()).padStart(2, '0');
+    const suffix = h24 >= 12 ? 'p. m.' : 'a. m.';
+    return `${h12}:${mm} ${suffix}`;
+}
+
+function normalizeTimeDisplay(rawTime, fallbackDateObj = null) {
+    const s = String(rawTime || '').trim();
+    if (/(?:a\.?\s*m\.?|p\.?\s*m\.?|am|pm)/i.test(s)) {
+        const tp = parseTimeParts(s);
+        if (tp) {
+            const tmp = new Date(2000, 0, 1, tp.hour, tp.minute, tp.second || 0);
+            return formatTime12HM(tmp);
+        }
+    }
+    const tp = parseTimeParts(s);
+    if (tp) {
+        const tmp = new Date(2000, 0, 1, tp.hour, tp.minute, tp.second || 0);
+        return formatTime12HM(tmp);
+    }
+    return fallbackDateObj ? formatTime12HM(fallbackDateObj) : s;
+}
+
+function readCellText(td) {
+    if (!td) return '';
+    const input = td.querySelector('input, textarea, select');
+    if (input) return String(input.value ?? '').trim();
+    return String(td.textContent ?? '').trim();
 }
 
 function getEnacalRowsData() {
     const domRows = Array.from(document.querySelectorAll('#minuteTableBody tr'));
-    if (domRows.length > 0 && domRows[0].children.length === 12) {
-        return domRows.map((tr, idx) => {
-            const c = Array.from(tr.children).map(td => td.textContent.trim());
-            const recMin = ENACAL_RECOVERY_FIXED[idx] !== undefined
-                ? ENACAL_RECOVERY_FIXED[idx]
-                : (c[7] || '');
-            return [
-                c[0] || '',
-                c[1] || '',
-                c[2] !== '' ? c[2] : (ENACAL_EXPORT_SEQ[idx] ?? ''),
-                c[3] || '',
-                c[4] || '',
-                c[5] || '',
-                c[6] || '',
-                recMin,
-                c[8] || '',
-                c[9] || '',
-                c[10] || '',
-                c[11] || ''
-            ];
-        });
-    }
+    const byDescMin = new Map();
 
-    const legacy = typeof getCurrentRowsData === 'function' ? getCurrentRowsData() : [];
+    domRows.forEach((tr) => {
+        const c = Array.from(tr.children).map(readCellText);
+        if (c.length >= 12) {
+            const key = String(c[2] ?? tr.dataset.minutes ?? '').trim();
+            if (!byDescMin.has(key)) byDescMin.set(key, c);
+        }
+    });
+
+    const startObj = getStartDateObj();
+
     return ENACAL_EXPORT_SEQ.map((mins, idx) => {
-        const match = legacy.find(r => Number(r.minutos) === mins) || {};
-        const recMin = ENACAL_RECOVERY_FIXED[idx] !== undefined ? ENACAL_RECOVERY_FIXED[idx] : '';
+        const c = byDescMin.get(String(mins)) || [];
+
+        let descDate = idx === 0 ? (c[0] || '') : '';
+        let descTime = c[1] || '';
+        if (startObj) {
+            const dt = new Date(startObj.getTime() + Number(mins) * 60000);
+            descDate = idx === 0 ? formatDateDMY(dt) : '';
+            descTime = formatTime12HM(dt);
+        } else if (descTime) {
+            descTime = normalizeTimeDisplay(descTime);
+        }
+
+        const recDate = c[5] || '';
+        const recTime = c[6] || '';
+        const recMin = c[7] || '';
+        const calc1Plus1 = c[10] || '';
+
         return [
-            '',
-            match.hora || '',
+            descDate,
+            descTime,
             mins,
-            match.lectura || '',
-            '',
-            '',
-            '',
+            c[3] || '',
+            c[4] || '',
+            recDate,
+            recTime,
             recMin,
-            '',
-            '',
-            '',
-            match.tipo || ''
+            c[8] || '',
+            c[9] || '',
+            calc1Plus1,
+            c[11] || ''
         ];
     });
 }
 
-function svgElementToPngBase64(svgEl, width = 440, height = 160) {
-    return new Promise((resolve) => {
-        if (!svgEl) return resolve(null);
-        const serializer = new XMLSerializer();
-        const svgStr = serializer.serializeToString(svgEl);
-        const blob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
-        const url = URL.createObjectURL(blob);
-        const img = new Image();
-
-        img.onload = () => {
-            const canvas = document.createElement('canvas');
-            canvas.width = width;
-            canvas.height = height;
-            const ctx = canvas.getContext('2d');
-            ctx.fillStyle = '#ffffff';
-            ctx.fillRect(0, 0, width, height);
-            ctx.drawImage(img, 0, 0, width, height);
-            URL.revokeObjectURL(url);
-            resolve(canvas.toDataURL('image/png').split(',')[1]);
-        };
-        img.onerror = () => {
-            URL.revokeObjectURL(url);
-            resolve(null);
-        };
-        img.src = url;
-    });
+async function fetchImageAsBase64(url) {
+    try {
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        return await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+                const result = String(reader.result || '');
+                resolve(result.includes(',') ? result.split(',')[1] : null);
+            };
+            reader.onerror = () => resolve(null);
+            reader.readAsDataURL(blob);
+        });
+    } catch {
+        return null;
+    }
 }
 
-function applyThinBorder(cell) {
+function applyGridBorder(cell, { top = 'thin', bottom = 'thin', left = 'thin', right = 'thin', color = 'FF4B5563' } = {}) {
     cell.border = {
-        top: { style: 'thin', color: { argb: 'FF94A3B8' } },
-        bottom: { style: 'thin', color: { argb: 'FF94A3B8' } },
-        left: { style: 'thin', color: { argb: 'FF94A3B8' } },
-        right: { style: 'thin', color: { argb: 'FF94A3B8' } }
+        top: top ? { style: top, color: { argb: color } } : undefined,
+        bottom: bottom ? { style: bottom, color: { argb: color } } : undefined,
+        left: left ? { style: left, color: { argb: color } } : undefined,
+        right: right ? { style: right, color: { argb: color } } : undefined
     };
 }
 
-async function exportToExcel() {
+function collectEnacalPayload() {
+    const { wellName, location } = readWellInfoSafe();
+    return {
+        single_desc_date_only: true,
+        clear_recovery_datetime: true,
+        clear_recovery_calc_and_water_obs: true,
+        metadata: {
+            pozo_de: readMetaVal('metaPozoDe') || wellName,
+            explotacion: readMetaVal('metaExplotacion'),
+            fecha: readMetaVal('metaFecha'),
+            localidad: readMetaVal('metaLocalidad') || location,
+            municipio: readMetaVal('metaMunicipio'),
+            nombre_pozo: readMetaVal('metaNombre') || wellName,
+            perforado_por: readMetaVal('metaPerforadoPor'),
+            diametro_pozo: readMetaVal('metaDiametroPozo'),
+            profundidad_pozo: readMetaVal('metaProfundidad'),
+            nivel_estatico: readMetaVal('metaNivelEst'),
+            descripcion_lugar: readMetaVal('metaDescripcion'),
+            tipo_perforacion: readMetaVal('metaTipoPerf'),
+            rejilla_desde: readMetaVal('metaRejillaDesde') || readMetaVal('metaRejilla'),
+            rejilla_hasta: readMetaVal('metaRejillaHasta'),
+            unidad_impulsora: readMetaVal('metaUnidad'),
+            etapas: readMetaVal('metaEtapas'),
+            columna_bomba: readMetaVal('metaColumna'),
+            tubo_descarga: readMetaVal('metaDescarga'),
+            altura_piezometrica: readMetaVal('metaAlturaPiez'),
+            caudal_promedio: readMetaVal('metaCaudal'),
+            hora_inicio: readStartDateTimeSafe(),
+            hora_fin: readMetaVal('metaHoraFin'),
+            duracion_horas: readMetaVal('metaDuracion'),
+            generador: readMetaVal('metaGenerador'),
+            motor_sumergible: readMetaVal('metaMotor'),
+            total_horas: readMetaVal('metaTotalHoras'),
+            observaciones: readMetaVal('metaObservaciones')
+        },
+        rows: getEnacalRowsData()
+    };
+}
+
+function toNumOrText(v) {
+    if (v === '' || v === null || v === undefined) return '';
+    const s = String(v).trim();
+    if (s === '') return '';
+    const n = Number(s);
+    return Number.isNaN(n) ? s : n;
+}
+
+async function buildEnacalWorkbook() {
     if (!window.ExcelJS) {
-        if (typeof XLSX !== 'undefined') {
-            alert('Agrega ExcelJS en Index.html para incluir los logos incrustados en el .xlsx.');
-        }
-        return;
+        throw new Error('ExcelJS no está cargado en Index.html');
     }
 
+    const payload = collectEnacalPayload();
+    const m = payload.metadata;
     const wb = new ExcelJS.Workbook();
-    const ws = wb.addWorksheet('Formato ENACAL', {
-        views: [{ showGridLines: true }]
+    const ws = wb.addWorksheet('Registro ENACAL', {
+        views: [{ showGridLines: false }],
+        pageSetup: {
+            paperSize: 1,
+            orientation: 'portrait',
+            fitToPage: true,
+            fitToWidth: 1,
+            fitToHeight: 1,
+            margins: { left: 0.25, right: 0.25, top: 0.25, bottom: 0.25, header: 0.1, footer: 0.1 }
+        }
     });
 
-    const colWidths = [15, 11, 18, 16, 19, 15, 11, 20, 19, 18, 10, 30];
-    colWidths.forEach((w, i) => {
-        ws.getColumn(i + 1).width = w;
-    });
+    const colWidths = [12.5, 12.5, 13.5, 12.5, 14.5, 12.5, 12.5, 16.5, 14.0, 14.5, 9.0, 28.0];
+    colWidths.forEach((w, i) => { ws.getColumn(i + 1).width = w; });
 
-    // Encabezado (filas 1-5)
     const titleLines = [
         [1, 'EMPRESA NICARAGÜENSE DE ACUEDUCTOS Y ALCANTARILLADOS SANITARIO', 11],
-        [2, 'ENACAL', 11],
-        [3, 'GERENCIA DE CONSTRUCCIÓN DE POZOS', 10],
-        [4, 'REGISTRO DE PRUEBA DE BOMBEO', 10],
-        [5, 'EXPLOTACIÓN:', 10]
+        [2, 'ENACAL', 10.5],
+        [3, 'GERENCIA DE CONSTRUCCIÓN DE POZOS', 10.5],
+        [4, 'REGISTRO DE PRUEBA DE BOMBEO', 10.5]
     ];
     titleLines.forEach(([r, text, sz]) => {
         ws.mergeCells(`C${r}:J${r}`);
         const c = ws.getCell(`C${r}`);
         c.value = text;
-        c.font = { name: 'Arial', size: sz, bold: true, color: { argb: 'FF0F172A' } };
-        c.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-        ws.getRow(r).height = 20;
+        c.font = { name: 'Times New Roman', size: sz, bold: true, color: { argb: 'FF000000' } };
+        c.alignment = { horizontal: 'center', vertical: 'middle' };
+        ws.getRow(r).height = r === 1 ? 17 : 15;
     });
 
-    ws.mergeCells('A1:B5');
-    ws.mergeCells('K1:L5');
+    ws.mergeCells('A5:E5');
+    ws.getCell('A5').value = `POZO DE: ${m.pozo_de || '____________________________________'}`;
+    ws.getCell('A5').font = { name: 'Times New Roman', size: 9.5, bold: true };
+    ws.getCell('A5').alignment = { horizontal: 'center', vertical: 'middle' };
 
-    // Convertir los 2 SVGs del DOM a PNG e incrustarlos
-    const logoBoxes = document.querySelectorAll('.enacal-logo-box svg');
-    const leftLogoBase64 = await svgElementToPngBase64(logoBoxes[0], 440, 160);
-    const rightLogoBase64 = await svgElementToPngBase64(logoBoxes[1], 480, 160);
+    ws.mergeCells('F5:L5');
+    ws.getCell('F5').value = `EXPLOTACIÓN: ${m.explotacion || '________________________________'}`;
+    ws.getCell('F5').font = { name: 'Times New Roman', size: 9.5, bold: true };
+    ws.getCell('F5').alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+    ws.getRow(5).height = 18;
 
-    if (leftLogoBase64) {
-        const imgId = wb.addImage({ base64: leftLogoBase64, extension: 'png' });
-        ws.addImage(imgId, { tl: { col: 0.1, row: 0.15 }, ext: { width: 215, height: 92 } });
+    const [enacalB64, gobiernoB64] = await Promise.all([
+        fetchImageAsBase64(ENACAL_ASSETS.logoEnacalUrl),
+        fetchImageAsBase64(ENACAL_ASSETS.logoGobiernoUrl)
+    ]);
+    if (enacalB64) {
+        const id = wb.addImage({ base64: enacalB64, extension: 'png' });
+        ws.addImage(id, { tl: { col: 0.15, row: 0.15 }, ext: { width: 128, height: 46 } });
     }
-    if (rightLogoBase64) {
-        const imgId = wb.addImage({ base64: rightLogoBase64, extension: 'png' });
-        ws.addImage(imgId, { tl: { col: 10.1, row: 0.15 }, ext: { width: 235, height: 92 } });
+    if (gobiernoB64) {
+        const id = wb.addImage({ base64: gobiernoB64, extension: 'png' });
+        ws.addImage(id, { tl: { col: 10.15, row: 0.15 }, ext: { width: 152, height: 48 } });
     }
 
-    // Ficha técnica (filas 7-13)
     const metaRows = [
-        [7,  'POZO DE:',               readMetaVal('metaPozoDe'),       'REJILLA DE:',          readMetaVal('metaRejilla'),    'CAUDAL PROMEDIO:',       readMetaVal('metaCaudal')],
-        [8,  'FECHA:',                 readMetaVal('metaFecha'),        'UNIDAD IMPULSADORA:',  readMetaVal('metaUnidad'),     'HORA DE INICIO:',        readStartDateTimeSafe()],
-        [9,  'LOCALIDAD:',             readMetaVal('metaLocalidad'),    'N.º DE ETAPAS:',       readMetaVal('metaEtapas'),     'HORA DE FIN:',           readMetaVal('metaHoraFin')],
-        [10, 'MUNICIPIO:',             readMetaVal('metaMunicipio'),    'COLUMNA DE BOMBA:',    readMetaVal('metaColumna'),    'DURACIÓN DE HORAS:',     readMetaVal('metaDuracion')],
-        [11, 'N.º - NOMBRE DEL POZO:', readMetaVal('metaNombre'),       'TUBO DESCARGA:',       readMetaVal('metaDescarga'),   'GENERADOR:',             readMetaVal('metaGenerador')],
-        [12, 'PERFORADO POR:',         readMetaVal('metaPerforadoPor'), 'ALTURA PIEZOMÉTRICA:', readMetaVal('metaAlturaPiez'), 'MOTOR SUMERGIBLE:',      readMetaVal('metaMotor')],
-        [13, 'PROFUNDIDAD DEL POZO:',  readMetaVal('metaProfundidad'),  'NIVEL ESTÁTICO:',      readMetaVal('metaNivelEst'),   'TOTAL HORAS TRABAJADAS:', readMetaVal('metaTotalHoras')]
+        ['FECHA', m.fecha, 'REJILLA DE', m.rejilla_desde, 'A', 'CAUDAL PROMEDIO', m.caudal_promedio],
+        ['LOCALIDAD', m.localidad, '', m.rejilla_hasta, 'A', 'HORA DE INICIO', m.hora_inicio],
+        ['MUNICIPIO', m.municipio, 'UNIDAD IMPULSADORA:', m.unidad_impulsora, '', 'HORA DE FIN:', m.hora_fin],
+        ['N.° - NOMBRE DEL POZO', m.nombre_pozo, 'N.° DE ETAPAS:', m.etapas, '', 'DURACIÓN DE HORAS:', m.duracion_horas],
+        ['PERFORADO POR', m.perforado_por, 'COLUMNA DE BOMBA', m.columna_bomba, '', 'GENERADOR:', m.generador],
+        ['Ø DE POZO', m.diametro_pozo, 'Ø TUBO DESCARGA', m.tubo_descarga, '', 'MOTOR SUMERGIBLE:', m.motor_sumergible],
+        ['PROFUNDIDAD DE POZO', m.profundidad_pozo, 'ALTURA PIEZOMÉTRICA', m.altura_piezometrica, '', 'TOTAL HORAS TRABAJADAS', m.total_horas],
+        ['NIVEL ESTÁTICO', m.nivel_estatico, '', '', '', '', ''],
+        ['DESCRIPCIÓN LUGAR DE MEDIDA:', m.descripcion_lugar, '', '', '', '', ''],
+        ['TIPO DE PERFORACIÓN Y MÉTODO', m.tipo_perforacion, '', '', '', '', '']
     ];
 
-    metaRows.forEach(([r, l1, v1, l2, v2, l3, v3]) => {
-        ws.mergeCells(`B${r}:C${r}`);
-        ws.mergeCells(`E${r}:H${r}`);
-        ws.mergeCells(`J${r}:L${r}`);
+    metaRows.forEach(([l1, v1, l2, v2, sepA, l3, v3], i) => {
+        const r = 6 + i;
+        ws.getRow(r).height = 15.5;
 
-        const cells = [
-            [1, l1, true], [2, v1, false],
-            [4, l2, true], [5, v2, false],
-            [9, l3, true], [10, v3, false]
-        ];
-        cells.forEach(([col, val, bold]) => {
-            const cell = ws.getCell(r, col);
-            cell.value = val;
-            cell.font = { name: 'Arial', size: 9, bold, color: { argb: 'FF0F172A' } };
-            cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
+        ws.mergeCells(r, 1, r, 2);
+        ws.mergeCells(r, 3, r, 4);
+        ws.getCell(r, 1).value = l1;
+        ws.getCell(r, 1).font = { name: 'Times New Roman', size: 8.5, bold: true };
+        ws.getCell(r, 3).value = v1 || '';
+        ws.getCell(r, 3).font = { name: 'Times New Roman', size: 8.5 };
+        applyGridBorder(ws.getCell(r, 3), { top: null, left: null, right: null, bottom: 'thin' });
+        applyGridBorder(ws.getCell(r, 4), { top: null, left: null, right: null, bottom: 'thin' });
+
+        ws.mergeCells(r, 5, r, 6);
+        ws.getCell(r, 5).value = l2;
+        ws.getCell(r, 5).font = { name: 'Times New Roman', size: 8.5, bold: true };
+        if (sepA === 'A') {
+            ws.getCell(r, 7).value = v2 || '_____';
+            ws.getCell(r, 7).alignment = { horizontal: 'center', vertical: 'middle' };
+            ws.getCell(r, 8).value = 'A';
+            ws.getCell(r, 8).font = { name: 'Times New Roman', size: 8.5, bold: true };
+            ws.getCell(r, 8).alignment = { horizontal: 'center', vertical: 'middle' };
+            applyGridBorder(ws.getCell(r, 9), { top: null, left: null, right: null, bottom: 'thin' });
+        } else if (l2) {
+            ws.getCell(r, 7).value = v2 || '';
+            [7, 8, 9].forEach(c => applyGridBorder(ws.getCell(r, c), { top: null, left: null, right: null, bottom: 'thin' }));
+        }
+
+        ws.mergeCells(r, 10, r, 11);
+        ws.getCell(r, 10).value = l3;
+        ws.getCell(r, 10).font = { name: 'Times New Roman', size: 8.5, bold: true };
+        if (l3) {
+            ws.getCell(r, 12).value = v3 || '';
+            applyGridBorder(ws.getCell(r, 12), { top: null, left: null, right: null, bottom: 'thin' });
+        }
+    });
+
+    for (let r = 1; r <= 15; r++) {
+        applyGridBorder(ws.getCell(r, 1), {
+            top: r === 1 ? 'medium' : null,
+            bottom: r === 15 ? 'medium' : null,
+            left: 'medium',
+            right: null
         });
-        for (let col = 1; col <= 12; col++) applyThinBorder(ws.getCell(r, col));
-        ws.getRow(r).height = 20;
-    });
-
-    // Bloques combinados (filas 14-15)
-    ws.mergeCells('A14:E14');
-    ws.mergeCells('F14:L14');
-    ws.mergeCells('A15:E15');
-    ws.mergeCells('F15:L15');
-
-    ws.getCell('A14').value = `DESCRIPCIÓN LUGAR DE MEDIDA: ${readMetaVal('metaDescripcion')}`;
-    ws.getCell('A15').value = `TIPO DE PERFORACIÓN Y MÉTODO: ${readMetaVal('metaTipoPerf')}`;
-    [14, 15].forEach((r) => {
-        const c = ws.getCell(r, 1);
-        c.font = { name: 'Arial', size: 9, bold: true, color: { argb: 'FF0F172A' } };
-        c.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
-        for (let col = 1; col <= 12; col++) applyThinBorder(ws.getCell(r, col));
-        ws.getRow(r).height = 20;
-    });
-
-    // Cabeceras duales (filas 16-17)
-    ws.mergeCells('A16:E16');
-    ws.mergeCells('F16:L16');
-    const descHdr = ws.getCell('A16');
-    descHdr.value = 'DESCENSO';
-    descHdr.font = { name: 'Arial', size: 10, bold: true };
-    descHdr.alignment = { horizontal: 'center', vertical: 'middle' };
-    descHdr.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDBEAFE' } };
-
-    const recHdr = ws.getCell('F16');
-    recHdr.value = 'RECUPERACIÓN';
-    recHdr.font = { name: 'Arial', size: 10, bold: true };
-    recHdr.alignment = { horizontal: 'center', vertical: 'middle' };
-    recHdr.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFDCFCE7' } };
-    for (let col = 1; col <= 12; col++) applyThinBorder(ws.getCell(16, col));
-    ws.getRow(16).height = 22;
-
-    const headers = [
-        'FECHA', 'HORA', 'TIEMPO DE BOMBEO (MIN)', 'DESCENSO (PIES)', 'ALTURA PIEZOMÉTRICA',
-        'FECHA', 'HORA', 'TIEMPO DE RECUPERACIÓN (MINUTOS)', 'DEPRESIÓN RESIDUAL (PIES)',
-        'RECUPERACIÓN (PIES)', '1/+1', 'OBSERVACIÓN'
-    ];
-    headers.forEach((h, idx) => {
-        const cell = ws.getCell(17, idx + 1);
-        cell.value = h;
-        cell.font = { name: 'Arial', size: 8.5, bold: true };
-        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
-        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2E8F0' } };
-        applyThinBorder(cell);
-    });
-    ws.getRow(17).height = 34;
-
-    // Datos de tabla (filas 18-72)
-    const rowsData = getEnacalRowsData();
-    ENACAL_EXPORT_SEQ.forEach((mins, idx) => {
-        const r = 18 + idx;
-        const rowVals = rowsData[idx] || [];
-        const recFixed = ENACAL_RECOVERY_FIXED[idx] !== undefined ? ENACAL_RECOVERY_FIXED[idx] : '';
-        const pumpMin = rowVals[2] !== '' && !Number.isNaN(Number(rowVals[2])) ? Number(rowVals[2]) : mins;
-
-        const values = [
-            rowVals[0] || '',
-            rowVals[1] || '',
-            pumpMin,
-            rowVals[3] || '',
-            rowVals[4] || '',
-            rowVals[5] || '',
-            rowVals[6] || '',
-            recFixed,
-            rowVals[8] || '',
-            rowVals[9] || '',
-            rowVals[10] || '',
-            rowVals[11] || ''
-        ];
-
-        values.forEach((v, colIdx) => {
-            const cell = ws.getCell(r, colIdx + 1);
-            cell.value = v;
-            cell.font = {
-                name: 'Arial',
-                size: 9,
-                bold: colIdx === 2 || (colIdx === 7 && recFixed !== '')
-            };
-            cell.alignment = {
-                horizontal: colIdx === 11 ? 'left' : 'center',
-                vertical: 'middle',
-                wrapText: true
-            };
-            applyThinBorder(cell);
+        applyGridBorder(ws.getCell(r, 12), {
+            top: r === 1 ? 'medium' : null,
+            bottom: r === 15 ? 'medium' : (metaRows[r - 6]?.[5] ? 'thin' : null),
+            left: null,
+            right: 'medium'
         });
-        ws.getRow(r).height = 19;
-    });
-
-    // Parámetros finales (L62:L65) y observaciones (A74:L74)
-    const chemParams = [
-        [62, 'CONDUCTIVIDAD:'],
-        [63, 'TEMPERATURA:'],
-        [64, 'PH:'],
-        [65, 'TURBIDEZ:']
-    ];
-    chemParams.forEach(([r, label]) => {
-        const cell = ws.getCell(r, 12);
-        const existing = String(cell.value || '').trim();
-        cell.value = existing ? `${label} ${existing}` : label;
-        cell.font = { name: 'Arial', size: 9, bold: true };
-        cell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
-    });
-
-    ws.mergeCells('A74:L74');
-    const obsCell = ws.getCell('A74');
-    obsCell.value = 'OBSERVACIONES:';
-    obsCell.font = { name: 'Arial', size: 9, bold: true };
-    obsCell.alignment = { horizontal: 'left', vertical: 'middle', wrapText: true };
-    for (let col = 1; col <= 12; col++) applyThinBorder(ws.getCell(74, col));
-    ws.getRow(74).height = 24;
-
-    // Bordes del encabezado
-    for (let r = 1; r <= 5; r++) {
-        for (let c = 1; c <= 12; c++) applyThinBorder(ws.getCell(r, c));
+    }
+    for (let c = 1; c <= 12; c++) {
+        applyGridBorder(ws.getCell(1, c), { top: 'medium', bottom: null, left: c === 1 ? 'medium' : null, right: c === 12 ? 'medium' : null });
+        applyGridBorder(ws.getCell(15, c), { top: null, bottom: 'medium', left: c === 1 ? 'medium' : null, right: c === 12 ? 'medium' : null });
     }
 
-    const buffer = await wb.xlsx.writeBuffer();
-    const blob = new Blob([buffer], {
-        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+    ws.mergeCells('A16:E16');
+    ws.getCell('A16').value = 'DESCENSO';
+    ws.mergeCells('F16:L16');
+    ws.getCell('F16').value = 'RECUPERACIÓN';
+    ws.getRow(16).height = 17;
+    for (let c = 1; c <= 12; c++) {
+        const cell = ws.getCell(16, c);
+        cell.font = { name: 'Times New Roman', size: 9.5, bold: true };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF9FAFB' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle' };
+        applyGridBorder(cell, {
+            top: 'medium',
+            bottom: 'thin',
+            left: [1, 6].includes(c) ? 'medium' : 'thin',
+            right: [5, 12].includes(c) ? 'medium' : 'thin'
+        });
+    }
+
+    const headersR17 = [
+        'FECHA', 'HORA', 'TIEMPO DE\nBOMBEO\n(MIN)', 'DESCENSO\n(PIES)', 'ALTURA\nPIEZOMÉ-\nTRICA',
+        'FECHA', 'HORA', 'TIEMPO DE\nRECUPERACIÓN\n(MINUTOS)', 'DEPRESIÓN\nRESIDUAL\n(PIES)',
+        'RECUPERA-\nCIÓN (PIES)', '1/+1', 'OBSERVACIÓN'
+    ];
+    ws.getRow(17).height = 38;
+    headersR17.forEach((h, idx) => {
+        const c = idx + 1;
+        const cell = ws.getCell(17, c);
+        cell.value = h;
+        cell.font = { name: 'Times New Roman', size: 8, bold: true };
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFF9FAFB' } };
+        cell.alignment = { horizontal: 'center', vertical: 'middle', wrapText: true };
+        applyGridBorder(cell, {
+            top: 'thin',
+            bottom: 'medium',
+            left: [1, 6].includes(c) ? 'medium' : 'thin',
+            right: [5, 12].includes(c) ? 'medium' : 'thin'
+        });
     });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${getSafeFileName()}.xlsx`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+
+    const startRow = 18;
+    const totalRows = ENACAL_EXPORT_SEQ.length;
+
+    payload.rows.forEach((rowVals, i) => {
+        const r = startRow + i;
+        ws.getRow(r).height = 14.5;
+
+        const descMin = ENACAL_EXPORT_SEQ[i];
+
+        ws.getCell(r, 1).value = i === 0 ? (rowVals[0] || '') : '';
+        ws.getCell(r, 2).value = rowVals[1] || '';
+        ws.getCell(r, 3).value = descMin;
+        ws.getCell(r, 4).value = toNumOrText(rowVals[3]);
+        ws.getCell(r, 5).value = toNumOrText(rowVals[4]);
+        ws.getCell(r, 6).value = rowVals[5] || '';
+        ws.getCell(r, 7).value = rowVals[6] || '';
+        ws.getCell(r, 8).value = toNumOrText(rowVals[7]);
+        ws.getCell(r, 9).value = toNumOrText(rowVals[8]);
+
+        const v10 = toNumOrText(rowVals[9]);
+        ws.getCell(r, 10).value = typeof v10 === 'string' && v10 !== ''
+            ? v10
+            : { formula: `IF(AND(ISNUMBER(D${r}),ISNUMBER(I${r})),D${r}-I${r},"")` };
+
+        ws.getCell(r, 11).value = toNumOrText(rowVals[10]);
+        ws.getCell(r, 12).value = String(rowVals[11] || '').trim();
+
+        const isLast = i === totalRows - 1;
+        for (let c = 1; c <= 12; c++) {
+            const cell = ws.getCell(r, c);
+            cell.font = { name: 'Calibri', size: 8.5 };
+            cell.alignment = {
+                horizontal: c === 12 ? 'left' : 'center',
+                vertical: 'middle',
+                indent: c === 12 ? 1 : 0
+            };
+            if ([4, 5, 9, 10, 11].includes(c) && typeof cell.value === 'number') {
+                cell.numFmt = '0.00';
+            }
+            applyGridBorder(cell, {
+                top: 'thin',
+                bottom: isLast ? 'medium' : 'thin',
+                left: [1, 6].includes(c) ? 'medium' : 'thin',
+                right: [5, 12].includes(c) ? 'medium' : 'thin'
+            });
+        }
+    });
+
+    const obsRow = startRow + totalRows;
+    ws.mergeCells(obsRow, 1, obsRow, 12);
+    const obsCell = ws.getCell(obsRow, 1);
+    obsCell.value = m.observaciones ? `OBSERVACIONES : ${m.observaciones}` : 'OBSERVACIONES :';
+    obsCell.font = { name: 'Times New Roman', size: 8.5, bold: true };
+    obsCell.alignment = { horizontal: 'left', vertical: 'middle', indent: 1 };
+    ws.getRow(obsRow).height = 20;
+    for (let c = 1; c <= 12; c++) {
+        applyGridBorder(ws.getCell(obsRow, c), {
+            top: 'medium',
+            bottom: 'medium',
+            left: c === 1 ? 'medium' : 'thin',
+            right: c === 12 ? 'medium' : 'thin'
+        });
+    }
+
+    return { wb, payload };
 }
 
-function exportToPDF() {
-    if (!window.jspdf || !window.jspdf.jsPDF) return;
+async function exportToExcel() {
+    try {
+        const { wb } = await buildEnacalWorkbook();
+        const buffer = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${getSafeFileName()}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        console.error(err);
+        alert('No se pudo generar el Excel ENACAL.');
+    }
+}
 
-    const { jsPDF } = window.jspdf;
-    const doc = new jsPDF({ orientation: 'landscape', unit: 'pt', format: 'a4' });
-    const { wellName, location } = readWellInfoSafe();
-    const startLabel = readStartDateTimeSafe();
-    const timerText = document.getElementById('timer')?.textContent?.trim() || '00:00:00';
+function resolveApiBase() {
+    if (['127.0.0.1', 'localhost'].includes(window.location.hostname)) {
+        return 'http://127.0.0.1:8000';
+    }
 
-    doc.setFontSize(12).text('ENACAL — GERENCIA DE CONSTRUCCIÓN DE POZOS', 36, 30);
-    doc.setFontSize(10).text(
-        `REGISTRO DE PRUEBA DE BOMBEO | Pozo: ${wellName || 'No especificado'} | Ubicación: ${location || 'No especificado'}`,
-        36,
-        46
-    );
-    doc.setFontSize(9).text(`Inicio: ${startLabel || 'No especificado'} | Cronómetro: ${timerText}`, 36, 60);
+    const candidates = [window.BOMBO_API_URL, window.API_BASE_URL];
+    for (const val of candidates) {
+        if (typeof val === 'string' && /^https?:\/\//i.test(val.trim())) {
+            return val.trim().replace(/\/$/, '');
+        }
+    }
 
-    doc.autoTable({
-        startY: 70,
-        margin: { left: 24, right: 24 },
-        styles: { fontSize: 7, cellPadding: 3, halign: 'center', valign: 'middle' },
-        head: [
-            [
-                { content: 'DESCENSO', colSpan: 5 },
-                { content: 'RECUPERACIÓN', colSpan: 7 }
-            ],
-            [
-                'FECHA',
-                'HORA',
-                'TIEMPO BOMBEO (MIN)',
-                'DESCENSO (PIES)',
-                'ALT. PIEZOMÉTRICA',
-                'FECHA',
-                'HORA',
-                'TIEMPO RECUP. (MIN)',
-                'DEPRESIÓN RESIDUAL',
-                'RECUPERACIÓN (PIES)',
-                '1/+1',
-                'OBSERVACIÓN'
-            ]
-        ],
-        body: getEnacalRowsData()
-    });
+    try {
+        const keys = ['bombeo_24h_api_base_v1', 'API_BASE_KEY', 'BOMBO_API_URL', 'API_BASE_URL'];
+        for (const k of keys) {
+            const raw = localStorage.getItem(k);
+            if (!raw) continue;
+            const trimmed = raw.trim();
+            if (/^https?:\/\//i.test(trimmed)) return trimmed.replace(/\/$/, '');
+            try {
+                const parsed = JSON.parse(trimmed);
+                if (typeof parsed === 'string' && /^https?:\/\//i.test(parsed.trim())) {
+                    return parsed.trim().replace(/\/$/, '');
+                }
+            } catch {
+                // Ignorar valores no JSON
+            }
+        }
+    } catch {
+        // Ignorar errores de acceso a localStorage
+    }
 
-    doc.save(`${getSafeFileName()}.pdf`);
+    return '';
+}
+
+async function exportToPDF() {
+    const apiBase = resolveApiBase();
+    if (!apiBase) {
+        alert('No hay URL de backend configurada para exportar el PDF.');
+        return;
+    }
+
+    try {
+        const payload = collectEnacalPayload();
+        const res = await fetch(`${apiBase}/api/export/enacal/pdf`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+
+        if (!res.ok) {
+            const detail = await res.text().catch(() => '');
+            throw new Error(`Backend PDF devolvió estado ${res.status}${detail ? `: ${detail}` : ''}`);
+        }
+
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${getSafeFileName()}.pdf`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        console.error(err);
+        alert(`No se pudo generar el PDF desde el backend (${apiBase}).`);
+    }
 }

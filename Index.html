@@ -19,17 +19,50 @@
     <script defer src="./js/bot.js"></script>
     <script defer src="./js/app.js"></script>
     <style>
+        /* Bloque superior desplegable: logos ENACAL/Gobierno + datos del pozo */
+        .enacal-top-wrap {
+            margin-bottom: 12px;
+            border: 1px solid rgba(148, 163, 184, 0.45);
+            border-radius: 12px;
+            background: rgba(255, 255, 255, 0.96);
+            overflow: hidden;
+        }
+        .enacal-top-toggle {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding: 10px 14px;
+            border: none;
+            background: #0f172a;
+            color: #f8fafc;
+            font-family: 'Inter', sans-serif;
+            font-size: 13px;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .enacal-top-toggle:hover {
+            background: #1e293b;
+        }
+        .enacal-top-wrap.is-collapsed .enacal-top-body {
+            display: none;
+        }
+        .enacal-top-body {
+            padding: 12px 14px 14px;
+        }
+
         .enacal-sheet-header {
             display: grid;
             grid-template-columns: minmax(150px, 22%) 1fr minmax(170px, 24%);
             align-items: stretch;
             gap: 14px;
-            padding: 14px 16px;
+            padding: 12px 14px;
             border: 1px solid rgba(148, 163, 184, 0.45);
-            border-radius: 12px;
+            border-radius: 10px;
             background: rgba(255, 255, 255, 0.98);
             color: #0f172a;
-            margin-bottom: 14px;
+            margin-bottom: 12px;
             width: 100%;
             box-sizing: border-box;
         }
@@ -37,7 +70,7 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            min-height: 86px;
+            min-height: 80px;
             width: 100%;
             overflow: hidden;
         }
@@ -64,12 +97,10 @@
             display: grid;
             grid-template-columns: repeat(3, minmax(0, 1fr));
             gap: 14px 22px;
-            padding: 14px 16px;
+            padding: 12px 14px;
             border: 1px solid rgba(148, 163, 184, 0.45);
-            border-radius: 12px;
-            background: rgba(255, 255, 255, 0.96);
+            border-radius: 10px;
             color: #0f172a;
-            margin-bottom: 14px;
             font-size: 11px;
             width: 100%;
             box-sizing: border-box;
@@ -112,6 +143,12 @@
             border-bottom-color: #0284c7;
         }
 
+        .table-scroll {
+            width: 100%;
+            overflow: auto;
+            -webkit-overflow-scrolling: touch;
+            max-height: 76vh;
+        }
         .enacal-table { width: 100%; border-collapse: collapse; min-width: 1180px; }
         .enacal-table th, .enacal-table td { border: 1px solid rgba(148, 163, 184, 0.45); padding: 6px 8px; text-align: center; font-size: 12px; white-space: nowrap; }
         .enacal-table thead tr:first-child th { background: rgba(30, 58, 138, 0.45); font-weight: 700; letter-spacing: 0.04em; }
@@ -185,9 +222,19 @@
             .enacal-meta-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
         @media (max-width: 820px) {
-            .enacal-sheet-header { grid-template-columns: 1fr; }
+            .app-layout {
+                grid-template-columns: 1fr !important;
+                gap: 10px;
+            }
+            .enacal-sheet-header {
+                grid-template-columns: 1fr;
+                gap: 8px;
+                padding: 10px;
+            }
+            .enacal-logo-box { min-height: 62px; }
             .enacal-meta-grid { grid-template-columns: 1fr; }
             .enacal-meta-row { grid-template-columns: minmax(115px, 42%) minmax(0, 1fr); }
+            .table-scroll { max-height: 80vh; }
         }
     </style>
 </head>
@@ -246,7 +293,6 @@
             </div>
 
             <div class="panel-collapsible-body">
-                <!-- Puente oculto para compatibilidad con app.js / exporters.js -->
                 <div class="fields-group" style="display:none;" aria-hidden="true">
                     <input type="text" id="wellNameInput" oninput="onMetaInputChange()">
                     <input type="text" id="locationInput" oninput="onMetaInputChange()">
@@ -303,64 +349,73 @@
         </section>
 
         <section class="glass-card">
-            <div class="enacal-sheet-header">
-                <div class="enacal-logo-box">
-                    <svg viewBox="0 0 220 76" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Logo ENACAL">
-                        <rect x="1" y="1" width="218" height="74" rx="8" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5"/>
-                        <circle cx="110" cy="31" r="19" fill="none" stroke="#0284c7" stroke-width="3"/>
-                        <text x="110" y="36" text-anchor="middle" font-family="Georgia, serif" font-size="14" font-weight="700" fill="#0369a1">ENACAL</text>
-                        <text x="110" y="63" text-anchor="middle" font-family="Inter, sans-serif" font-size="9" font-weight="700" fill="#0f172a">¡Una empresa del Pueblo!</text>
-                    </svg>
-                </div>
-                <div class="enacal-title-center">
-                    <div class="org">EMPRESA NICARAGÜENSE DE ACUEDUCTOS Y ALCANTARILLADOS SANITARIO</div>
-                    <div class="sub">ENACAL</div>
-                    <div class="doc">GERENCIA DE CONSTRUCCIÓN DE POZOS</div>
-                    <div class="doc">REGISTRO DE PRUEBA DE BOMBEO</div>
-                    <div class="exp">EXPLOTACIÓN:</div>
-                </div>
-                <div class="enacal-logo-box">
-                    <svg viewBox="0 0 240 76" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Gobierno de Reconciliación y Unidad Nacional">
-                        <rect x="1" y="1" width="238" height="74" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
-                        <polygon points="34,58 56,16 78,58" fill="none" stroke="#0284c7" stroke-width="3"/>
-                        <text x="152" y="29" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#0369a1">Gobierno de Reconciliación</text>
-                        <text x="152" y="42" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#0369a1">y Unidad Nacional</text>
-                        <text x="152" y="60" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-size="11" font-weight="700" fill="#db2777">¡El Pueblo, Presidente!</text>
-                    </svg>
-                </div>
-            </div>
+            <div id="enacalTopWrap" class="enacal-top-wrap is-collapsed">
+                <button id="toggleEnacalTopBtn" type="button" class="enacal-top-toggle" onclick="toggleEnacalTop()" aria-expanded="false">
+                    <span>📋 Encabezado, logos y datos del pozo (ENACAL)</span>
+                    <span id="enacalTopArrow">▾ Desplegar</span>
+                </button>
 
-            <div class="enacal-meta-grid">
-                <div class="enacal-meta-col">
-                    <div class="enacal-meta-row"><label for="metaPozoDe">Pozo de:</label><input id="metaPozoDe" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaFecha">Fecha:</label><input id="metaFecha" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaLocalidad">Localidad:</label><input id="metaLocalidad" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaMunicipio">Municipio:</label><input id="metaMunicipio" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaNombre">N.° - Nombre:</label><input id="metaNombre" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaPerforadoPor">Perforado por:</label><input id="metaPerforadoPor" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaProfundidad">Profundidad del:</label><input id="metaProfundidad" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaDescripcion">Descripción lugar:</label><input id="metaDescripcion" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaTipoPerf">Tipo perforación:</label><input id="metaTipoPerf" type="text"></div>
-                </div>
+                <div class="enacal-top-body">
+                    <div class="enacal-sheet-header">
+                        <div class="enacal-logo-box">
+                            <svg viewBox="0 0 220 76" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Logo ENACAL">
+                                <rect x="1" y="1" width="218" height="74" rx="8" fill="#f0f9ff" stroke="#0284c7" stroke-width="1.5"/>
+                                <circle cx="110" cy="31" r="19" fill="#f0f9ff" stroke="#0284c7" stroke-width="3"/>
+                                <text x="110" y="36" text-anchor="middle" font-family="Georgia, serif" font-size="14" font-weight="700" fill="#0369a1">ENACAL</text>
+                                <text x="110" y="63" text-anchor="middle" font-family="Inter, sans-serif" font-size="9" font-weight="700" fill="#0f172a">¡Una empresa del Pueblo!</text>
+                            </svg>
+                        </div>
+                        <div class="enacal-title-center">
+                            <div class="org">EMPRESA NICARAGÜENSE DE ACUEDUCTOS Y ALCANTARILLADOS SANITARIO</div>
+                            <div class="sub">ENACAL</div>
+                            <div class="doc">GERENCIA DE CONSTRUCCIÓN DE POZOS</div>
+                            <div class="doc">REGISTRO DE PRUEBA DE BOMBEO</div>
+                            <div class="exp">EXPLOTACIÓN:</div>
+                        </div>
+                        <div class="enacal-logo-box">
+                            <svg viewBox="0 0 240 76" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Gobierno de Reconciliación y Unidad Nacional">
+                                <rect x="1" y="1" width="238" height="74" rx="8" fill="#ecfdf5" stroke="#059669" stroke-width="1.5"/>
+                                <polygon points="34,58 56,16 78,58" fill="#ecfdf5" stroke="#0284c7" stroke-width="3"/>
+                                <text x="152" y="29" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#0369a1">Gobierno de Reconciliación</text>
+                                <text x="152" y="42" text-anchor="middle" font-family="Inter, sans-serif" font-size="9.5" font-weight="700" fill="#0369a1">y Unidad Nacional</text>
+                                <text x="152" y="60" text-anchor="middle" font-family="Georgia, serif" font-style="italic" font-size="11" font-weight="700" fill="#db2777">¡El Pueblo, Presidente!</text>
+                            </svg>
+                        </div>
+                    </div>
 
-                <div class="enacal-meta-col">
-                    <div class="enacal-meta-row"><label for="metaRejilla">Rejilla de:</label><input id="metaRejilla" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaUnidad">Unidad impulsora:</label><input id="metaUnidad" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaEtapas">N.° de etapas:</label><input id="metaEtapas" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaColumna">Columna de bomba:</label><input id="metaColumna" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaDescarga">Tubo descarga:</label><input id="metaDescarga" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaAlturaPiez">Altura piezométrica:</label><input id="metaAlturaPiez" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaNivelEst">Nivel estático:</label><input id="metaNivelEst" type="text"></div>
-                </div>
+                    <div class="enacal-meta-grid">
+                        <div class="enacal-meta-col">
+                            <div class="enacal-meta-row"><label for="metaPozoDe">Pozo de:</label><input id="metaPozoDe" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaFecha">Fecha:</label><input id="metaFecha" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaLocalidad">Localidad:</label><input id="metaLocalidad" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaMunicipio">Municipio:</label><input id="metaMunicipio" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaNombre">N.° - Nombre:</label><input id="metaNombre" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaPerforadoPor">Perforado por:</label><input id="metaPerforadoPor" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaProfundidad">Profundidad del:</label><input id="metaProfundidad" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaDescripcion">Descripción lugar:</label><input id="metaDescripcion" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaTipoPerf">Tipo perforación:</label><input id="metaTipoPerf" type="text"></div>
+                        </div>
 
-                <div class="enacal-meta-col">
-                    <div class="enacal-meta-row"><label for="metaCaudal">Caudal promedio:</label><input id="metaCaudal" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaHoraInicio">Hora de inicio:</label><input id="metaHoraInicio" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaHoraFin">Hora de fin:</label><input id="metaHoraFin" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaDuracion">Duración horas:</label><input id="metaDuracion" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaGenerador">Generador:</label><input id="metaGenerador" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaMotor">Motor sumergible:</label><input id="metaMotor" type="text"></div>
-                    <div class="enacal-meta-row"><label for="metaTotalHoras">Total horas trab.:</label><input id="metaTotalHoras" type="text"></div>
+                        <div class="enacal-meta-col">
+                            <div class="enacal-meta-row"><label for="metaRejilla">Rejilla de:</label><input id="metaRejilla" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaUnidad">Unidad impulsora:</label><input id="metaUnidad" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaEtapas">N.° de etapas:</label><input id="metaEtapas" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaColumna">Columna de bomba:</label><input id="metaColumna" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaDescarga">Tubo descarga:</label><input id="metaDescarga" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaAlturaPiez">Altura piezométrica:</label><input id="metaAlturaPiez" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaNivelEst">Nivel estático:</label><input id="metaNivelEst" type="text"></div>
+                        </div>
+
+                        <div class="enacal-meta-col">
+                            <div class="enacal-meta-row"><label for="metaCaudal">Caudal promedio:</label><input id="metaCaudal" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaHoraInicio">Hora de inicio:</label><input id="metaHoraInicio" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaHoraFin">Hora de fin:</label><input id="metaHoraFin" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaDuracion">Duración horas:</label><input id="metaDuracion" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaGenerador">Generador:</label><input id="metaGenerador" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaMotor">Motor sumergible:</label><input id="metaMotor" type="text"></div>
+                            <div class="enacal-meta-row"><label for="metaTotalHoras">Total horas trab.:</label><input id="metaTotalHoras" type="text"></div>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -392,7 +447,6 @@
         </section>
     </main>
 
-    <!-- Modal para crear nueva prueba de bombeo -->
     <div id="newTestModal" class="enacal-modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="newTestModalTitle">
         <div class="enacal-modal-card">
             <h3 id="newTestModalTitle" style="margin:0 0 6px;">Nueva prueba de bombeo</h3>
@@ -445,8 +499,10 @@
                 70, 80, 90, 100, 110, 120
             ];
 
-            // Columnas bloqueadas: 0=FECHA(desc), 2=TIEMPO BOMBEO, 5=FECHA(rec), 7=TIEMPO RECUPERACION
             const LOCKED_COLS = new Set([0, 2, 5, 7]);
+            const EDITABLE_COLS = [0, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+            const TABLE_EDITS_KEY = 'bombeo_enacal_table_edits_v1';
+            const USE_12H_FORMAT = true;
 
             let repairing = false;
             let restoringRows = false;
@@ -459,6 +515,78 @@
                 const val = String(nextText ?? '');
                 if (el && el.textContent !== val) {
                     el.textContent = val;
+                }
+            }
+
+            function readMinuteCellValue(td) {
+                const input = td?.querySelector('input, textarea, select');
+                return input ? String(input.value ?? '').trim() : String(td?.textContent ?? '').trim();
+            }
+
+            function writeMinuteCellValue(td, val) {
+                if (!td || val === '') return;
+                const input = td.querySelector('input, textarea, select');
+                if (input) {
+                    if (input.value !== val) {
+                        input.value = val;
+                        input.dispatchEvent(new Event('input', { bubbles: true }));
+                    }
+                } else if (td.textContent !== val) {
+                    td.textContent = val;
+                }
+            }
+
+            function saveTableEditsToStorage() {
+                if (repairing || restoringRows) return;
+                const rows = Array.from(document.querySelectorAll('#minuteTableBody tr'));
+                const edits = {};
+
+                rows.forEach((tr, rowIdx) => {
+                    const key = String(tr.dataset.minutes ?? tr.children?.[2]?.textContent?.trim() ?? rowIdx);
+                    const rowMap = {};
+                    EDITABLE_COLS.forEach((colIdx) => {
+                        if (LOCKED_COLS.has(colIdx)) return;
+                        const val = readMinuteCellValue(tr.children?.[colIdx]);
+                        if (val !== '') rowMap[colIdx] = val;
+                    });
+                    if (Object.keys(rowMap).length) edits[key] = rowMap;
+                });
+
+                try {
+                    localStorage.setItem(TABLE_EDITS_KEY, JSON.stringify(edits));
+                } catch (_) {}
+            }
+
+            function restoreTableEditsFromStorage() {
+                let edits = {};
+                try {
+                    edits = JSON.parse(localStorage.getItem(TABLE_EDITS_KEY) || '{}') || {};
+                } catch (_) {
+                    return;
+                }
+
+                const rows = Array.from(document.querySelectorAll('#minuteTableBody tr'));
+                if (!rows.length || !Object.keys(edits).length) return;
+
+                restoringRows = true;
+                if (tableObserver) tableObserver.disconnect();
+                try {
+                    rows.forEach((tr, rowIdx) => {
+                        const key = String(tr.dataset.minutes ?? tr.children?.[2]?.textContent?.trim() ?? rowIdx);
+                        const rowMap = edits[key];
+                        if (!rowMap) return;
+                        Object.entries(rowMap).forEach(([colIdxStr, val]) => {
+                            const colIdx = Number(colIdxStr);
+                            if (LOCKED_COLS.has(colIdx)) return;
+                            writeMinuteCellValue(tr.children?.[colIdx], String(val ?? ''));
+                        });
+                    });
+                } finally {
+                    const tbody = document.getElementById('minuteTableBody');
+                    if (tableObserver && tbody) {
+                        tableObserver.observe(tbody, { childList: true });
+                    }
+                    setTimeout(() => { restoringRows = false; }, 100);
                 }
             }
 
@@ -486,23 +614,38 @@
                 return h24 ? h24[1] : '';
             }
 
+            function parseMetaFecha(raw) {
+                const s = String(raw || '').trim();
+                let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+                if (m) return { day: Number(m[1]), month: Number(m[2]), year: Number(m[3]) };
+                m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+                if (m) return { day: Number(m[3]), month: Number(m[2]), year: Number(m[1]) };
+                return null;
+            }
+
             function formatFechaHora(dateObj) {
                 const d = dateObj instanceof Date && !Number.isNaN(dateObj.getTime()) ? dateObj : new Date();
                 const dd = String(d.getDate()).padStart(2, '0');
                 const mm = String(d.getMonth() + 1).padStart(2, '0');
                 const yyyy = d.getFullYear();
-                const hh = String(d.getHours()).padStart(2, '0');
+                const h24 = d.getHours();
                 const min = String(d.getMinutes()).padStart(2, '0');
-                return { fecha: `${dd}/${mm}/${yyyy}`, hora: `${hh}:${min}` };
+                const hora = USE_12H_FORMAT
+                    ? `${String(h24 % 12 || 12).padStart(2, '0')}:${min} ${h24 >= 12 ? 'p. m.' : 'a. m.'}`
+                    : `${String(h24).padStart(2, '0')}:${min}`;
+                return { fecha: `${dd}/${mm}/${yyyy}`, hora };
             }
 
             function applyRowPermissionsAndDefaults(tbody) {
                 const now = new Date();
-                const metaFecha = document.getElementById('metaFecha')?.value.trim();
-                const metaHoraRaw = document.getElementById('metaHoraInicio')?.value.trim();
+                const metaFechaParts = parseMetaFecha(document.getElementById('metaFecha')?.value);
+                const metaHoraRaw = document.getElementById('metaHoraInicio')?.value?.trim();
                 const baseHoraStr = extractTimeOnly(metaHoraRaw);
 
-                const baseDate = new Date(now);
+                const baseDate = metaFechaParts
+                    ? new Date(metaFechaParts.year, metaFechaParts.month - 1, metaFechaParts.day, now.getHours(), now.getMinutes(), 0, 0)
+                    : new Date(now);
+
                 if (baseHoraStr) {
                     const m12 = baseHoraStr.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
                     const m24 = baseHoraStr.match(/^(\d{1,2}):(\d{2})$/);
@@ -515,7 +658,7 @@
                     }
                 }
 
-                tbody.querySelectorAll('tr').forEach((tr) => {
+                tbody.querySelectorAll('tr').forEach((tr, idx) => {
                     const tds = Array.from(tr.children);
                     if (tds.length !== 12) return;
 
@@ -525,13 +668,18 @@
                         : baseDate;
                     const computed = formatFechaHora(targetTime);
 
-                    if (!tds[0].textContent.trim()) {
-                        setTextIfDiff(tds[0], metaFecha || computed.fecha);
+                    if (idx === 0) {
+                        setTextIfDiff(tds[0], computed.fecha);
+                    } else {
+                        setTextIfDiff(tds[0], '');
                     }
                     const currentHora = tds[1].textContent.trim();
-                    if (!currentHora || currentHora.includes('/')) {
+                    if (!currentHora || currentHora.includes('/') || /(?:AM|PM|a\.\s*m\.|p\.\s*m\.)/i.test(currentHora) !== USE_12H_FORMAT) {
                         setTextIfDiff(tds[1], computed.hora);
                     }
+
+                    setTextIfDiff(tds[5], '');
+                    setTextIfDiff(tds[6], '');
 
                     tds.forEach((td, colIdx) => {
                         if (LOCKED_COLS.has(colIdx)) {
@@ -579,6 +727,7 @@
                 if (!needsRepair) {
                     if (tableObserver) tableObserver.disconnect();
                     applyRowPermissionsAndDefaults(tbody);
+                    restoreTableEditsFromStorage();
                     if (tableObserver) tableObserver.observe(tbody, { childList: true });
                     return;
                 }
@@ -613,13 +762,13 @@
                         const saved = prevValues.get(mins) || {};
 
                         return `<tr data-minutes="${mins}">
-                            <td>${esc(saved.fecha)}</td>
+                            <td>${idx === 0 ? esc(saved.fecha) : ''}</td>
                             <td>${esc(saved.hora)}</td>
                             <td class="mono-col">${mins}</td>
                             <td>${esc(saved.descenso)}</td>
                             <td>${esc(saved.altura)}</td>
-                            <td>${esc(saved.recFecha)}</td>
-                            <td>${esc(saved.recHora)}</td>
+                            <td></td>
+                            <td></td>
                             <td class="mono-col">${recMin}</td>
                             <td>${esc(saved.depresion)}</td>
                             <td>${esc(saved.recuperacion)}</td>
@@ -629,6 +778,7 @@
                     }).join('');
 
                     applyRowPermissionsAndDefaults(tbody);
+                    restoreTableEditsFromStorage();
                 } finally {
                     if (tableObserver) tableObserver.observe(tbody, { childList: true });
                     repairing = false;
@@ -638,6 +788,7 @@
             window.isRestoringEnacalRows = () => restoringRows;
 
             async function forceSaveCurrentTest(reason) {
+                saveTableEditsToStorage();
                 if (typeof saveCurrentTest === 'function') {
                     await saveCurrentTest(true);
                 }
@@ -689,6 +840,11 @@
                 if (typeof stopAlert === 'function') stopAlert();
                 if (typeof resetTimer === 'function') resetTimer(true);
 
+                try {
+                    localStorage.removeItem(TABLE_EDITS_KEY);
+                    localStorage.removeItem('enacal_table_rows_v1');
+                } catch (_) {}
+
                 document.querySelectorAll('.enacal-meta-grid input').forEach((inp) => {
                     inp.value = '';
                 });
@@ -721,6 +877,27 @@
                 document.dispatchEvent(new Event('enacal:rebuild-rows'));
             };
 
+            const TOP_KEY = 'enacal_top_collapsed';
+            function applyEnacalTopState(collapsed) {
+                const wrap = document.getElementById('enacalTopWrap');
+                const btn = document.getElementById('toggleEnacalTopBtn');
+                const arrow = document.getElementById('enacalTopArrow');
+                if (!wrap) return;
+                wrap.classList.toggle('is-collapsed', collapsed);
+                if (btn) btn.setAttribute('aria-expanded', String(!collapsed));
+                if (arrow) arrow.textContent = collapsed ? '▾ Desplegar' : '▴ Ocultar';
+            }
+
+            window.toggleEnacalTop = function (forceState) {
+                const wrap = document.getElementById('enacalTopWrap');
+                if (!wrap) return;
+                const next = typeof forceState === 'boolean'
+                    ? forceState
+                    : !wrap.classList.contains('is-collapsed');
+                try { localStorage.setItem(TOP_KEY, next ? '1' : '0'); } catch (_) {}
+                applyEnacalTopState(next);
+            };
+
             const PANEL_KEY = 'enacal_panel_collapsed';
             function applyPanelState(collapsed) {
                 const layout = document.querySelector('.app-layout');
@@ -741,13 +918,37 @@
                 applyPanelState(next);
             };
 
+            document.addEventListener('input', (e) => {
+                if (e.target?.closest('#minuteTableBody')) saveTableEditsToStorage();
+            });
+            document.addEventListener('change', (e) => {
+                if (e.target?.closest('#minuteTableBody')) saveTableEditsToStorage();
+            });
+
             window.addEventListener('DOMContentLoaded', () => {
                 let savedCollapsed = false;
                 try { savedCollapsed = localStorage.getItem(PANEL_KEY) === '1'; } catch (_) {}
                 applyPanelState(savedCollapsed);
 
+                let topCollapsed = true;
+                try {
+                    const storedTop = localStorage.getItem(TOP_KEY);
+                    if (storedTop !== null) topCollapsed = storedTop === '1';
+                } catch (_) {}
+                applyEnacalTopState(topCollapsed);
+
                 ['metaNombre', 'metaPozoDe', 'metaLocalidad', 'metaMunicipio'].forEach(id => {
                     document.getElementById(id)?.addEventListener('input', syncMetaBridge);
+                });
+
+                ['metaFecha', 'metaHoraInicio'].forEach(id => {
+                    document.getElementById(id)?.addEventListener('input', () => {
+                        const tbody = document.getElementById('minuteTableBody');
+                        if (tbody) {
+                            applyRowPermissionsAndDefaults(tbody);
+                            restoreTableEditsFromStorage();
+                        }
+                    });
                 });
 
                 ensureEnacalRows();
@@ -762,11 +963,12 @@
                 }
 
                 setTimeout(() => {
+                    try { localStorage.removeItem('enacal_table_rows_v1'); } catch (_) {}
                     ensureEnacalRows();
                     runRestoreRowsSafe();
+                    restoreTableEditsFromStorage();
                 }, 350);
 
-                // Autoguardado obligatorio al llegar al 100% de la prueba
                 setInterval(async () => {
                     if (autoSavedOnFinish) return;
                     const pctText = document.getElementById('progressPercent')?.textContent?.trim() || '0%';
